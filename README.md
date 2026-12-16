@@ -28,6 +28,7 @@ CamNet runs a small local server. Any device on the same network opens the web a
 - **Nothing is recorded**; the image is only transmitted live.
 - Automatic reconnect when the connection drops.
 - **Update check** against GitHub Releases at startup and from the app (desktop Settings panel and web home footer), with a direct link to the release and installer.
+- **Internet connectivity check** at startup (and on retry): a warning banner in the desktop app and web UI explains when the network is unreachable, while local streaming keeps working.
 
 ---
 

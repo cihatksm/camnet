@@ -1,3 +1,4 @@
+use crate::network::NetworkState;
 use crate::obs::ObsState;
 use crate::store::{Camera, Config, Store};
 use crate::update::UpdateState;
@@ -163,6 +164,7 @@ pub struct AppState {
     pub vcam: tokio::sync::Mutex<VcamState>,
     pub obs: tokio::sync::Mutex<ObsState>,
     pub update: Arc<UpdateState>,
+    pub network: Arc<NetworkState>,
 }
 
 impl AppState {
@@ -187,6 +189,7 @@ impl AppState {
             vcam: tokio::sync::Mutex::new(VcamState::new()),
             obs: tokio::sync::Mutex::new(ObsState::new()),
             update: Arc::new(UpdateState::new()),
+            network: Arc::new(NetworkState::new()),
         })
     }
 

@@ -25,7 +25,8 @@
     Trash2,
     Users,
     Video,
-    Wifi
+    Wifi,
+    WifiOff
   } from '@lucide/svelte';
   import { api, getToken, setToken, snapshotUrl } from '../lib/api.js';
   import { copyText, deviceLabel, formatRelative, isSecureEnough, resolutionLabel } from '../lib/util.js';
@@ -78,6 +79,23 @@
   let trustingCert = $state(false);
   let certMessage = $state('');
   let certError = $state(false);
+  let networkInfo = $state(null);
+  let networkChecking = $state(false);
+
+  async function checkNetwork(force = false) {
+    if (networkChecking) return;
+    networkChecking = true;
+    try {
+      networkInfo = await api(`/api/network/check${force ? '?force=1' : ''}`);
+    } catch (err) {
+      networkInfo = {
+        online: false,
+        error: err.message || String(err)
+      };
+    } finally {
+      networkChecking = false;
+    }
+  }
 
   async function trustCertOnPc() {
     if (trustingCert) return;
@@ -305,6 +323,7 @@
       await refreshNativeVcam();
       loading = false;
       checkUpdates();
+      checkNetwork();
     })();
 
     const timer = setInterval(() => {
@@ -479,6 +498,27 @@
       <CircleAlert class="size-4" />
       <AlertTitle>Something went wrong</AlertTitle>
       <AlertDescription>{error}</AlertDescription>
+    </Alert>
+  {/if}
+
+  {#if networkInfo && !networkInfo.online}
+    <Alert class="border-amber-500/40 bg-amber-500/5">
+      <WifiOff class="size-4 text-amber-600 dark:text-amber-400" />
+      <AlertTitle>No internet connection</AlertTitle>
+      <AlertDescription class="flex flex-wrap items-center justify-between gap-3">
+        <span>
+          {networkInfo.error || 'CamNet cannot reach the internet.'}
+          Local streaming still works; update checks and download links are unavailable.
+        </span>
+        <Button variant="outline" size="sm" onclick={() => checkNetwork(true)} disabled={networkChecking}>
+          {#if networkChecking}
+            <LoaderCircle class="size-3.5 animate-spin" />
+          {:else}
+            <RefreshCw class="size-3.5" />
+          {/if}
+          Retry
+        </Button>
+      </AlertDescription>
     </Alert>
   {/if}
 

@@ -1,5 +1,6 @@
 mod certs;
 mod http;
+mod network;
 mod obs;
 mod signaling;
 mod state;
@@ -58,6 +59,26 @@ async fn main() {
 
     if !state.dist_dir.exists() {
         eprintln!("\n[!] dist/ not found. Build the UI first: npm run build\n");
+    }
+
+    // Check internet connectivity in the background on startup.
+    {
+        let network_state = state.network.clone();
+        tokio::spawn(async move {
+            let result = network_state.check(false).await;
+            if result.get("online").and_then(|v| v.as_bool()).unwrap_or(false) {
+                let ms = result.get("latencyMs").and_then(|v| v.as_u64()).unwrap_or(0);
+                println!("[network] Internet connection available ({} ms)", ms);
+            } else {
+                eprintln!(
+                    "[network] No internet connection: {}",
+                    result
+                        .get("error")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("unknown error")
+                );
+            }
+        });
     }
 
     // Check GitHub releases on startup (non-blocking, result is cached for the UI).

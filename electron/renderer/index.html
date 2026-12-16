@@ -517,6 +517,36 @@
         color: var(--accent-ink);
         font-weight: 650;
       }
+      .net-alert {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 11px 12px;
+        margin-bottom: 14px;
+        border: 1px solid rgba(217, 119, 6, 0.4);
+        background: var(--warn-bg);
+        color: var(--text);
+        border-radius: 10px;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .net-alert[hidden] {
+        display: none;
+      }
+      .net-alert b {
+        display: block;
+        color: var(--warn-text);
+        margin-bottom: 2px;
+      }
+      .net-alert span {
+        color: var(--muted);
+      }
+      .net-alert button {
+        flex: none;
+        font-size: 11px;
+        padding: 4px 9px;
+      }
       .cam-item {
         display: flex;
         align-items: center;
@@ -646,6 +676,14 @@
     <div class="content">
       <!-- Dashboard -->
       <section class="panel active" id="panel-dashboard">
+        <div id="network-alert" class="net-alert" hidden>
+          <div>
+            <b>No internet connection</b>
+            <span id="network-alert-text">CamNet cannot reach the internet. Local streaming still works; update checks and downloads are unavailable.</span>
+          </div>
+          <button id="network-retry" type="button">Retry</button>
+        </div>
+
         <div class="card">
           <div class="row"><label>Windows Virtual Camera — no OBS</label></div>
           <div class="vcam-row">
@@ -930,6 +968,39 @@
       }
 
       $('update-check').addEventListener('click', () => checkForUpdates(true));
+
+      let networkChecking = false;
+
+      async function checkNetwork(force = false, silent = false) {
+        if (!apiBase || networkChecking) return;
+        networkChecking = true;
+        const retry = $('network-retry');
+        retry.disabled = true;
+        try {
+          const res = await fetch(`${apiBase}/api/network/check${force ? '?force=1' : ''}`);
+          const data = await res.json();
+          const alert = $('network-alert');
+          if (data.online) {
+            alert.hidden = true;
+          } else {
+            alert.hidden = false;
+            $('network-alert-text').textContent =
+              (data.error || 'CamNet cannot reach the internet.') +
+              ' Local streaming still works; update checks and downloads are unavailable.';
+            if (silent) toast('No internet connection — update checks are unavailable');
+          }
+        } catch (err) {
+          $('network-alert').hidden = false;
+          $('network-alert-text').textContent =
+            (err.message || 'CamNet cannot reach the internet.') +
+            ' Local streaming still works; update checks and downloads are unavailable.';
+        } finally {
+          networkChecking = false;
+          retry.disabled = false;
+        }
+      }
+
+      $('network-retry').addEventListener('click', () => checkNetwork(true));
 
       function preferredTheme() {
         try {
@@ -1432,6 +1503,7 @@
         $('qr').src = `${info.localUrl}/api/qr.svg?text=${encodeURIComponent(target)}`;
         $('update-current').textContent = info.version || '—';
         checkForUpdates(false, true);
+        checkNetwork(false, true);
 
         await loadVcamCameras();
         await refreshObs();

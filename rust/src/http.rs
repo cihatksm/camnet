@@ -91,6 +91,15 @@ async fn health(State(state): State<Shared>) -> Response {
     json_res(StatusCode::OK, json!({ "ok": true, "uptime": uptime }))
 }
 
+async fn network_check(State(state): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Response {
+    let force = matches!(
+        query.get("force").map(|s| s.as_str()),
+        Some("1") | Some("true")
+    );
+    let value = state.network.check(force).await;
+    json_res(StatusCode::OK, value)
+}
+
 async fn update_check(State(state): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Response {
     let force = matches!(
         query.get("force").map(|s| s.as_str()),
@@ -685,6 +694,7 @@ pub fn build_router(state: Shared, secure: bool) -> Router {
         .route("/api/health", get(health))
         .route("/api/info", get(info))
         .route("/api/update/check", get(update_check))
+        .route("/api/network/check", get(network_check))
         .route("/api/obs/status", get(obs_status))
         .route("/api/obs/virtual-camera/start", post(obs_vcam_start))
         .route("/api/obs/virtual-camera/stop", post(obs_vcam_stop))
