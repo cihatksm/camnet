@@ -4,6 +4,7 @@ mod http;
 mod network;
 mod obs;
 mod signaling;
+mod single_instance;
 mod state;
 mod store;
 mod update;
@@ -94,6 +95,22 @@ async fn main() {
         }
     }
 
+    // Single-instance guard: a second launch shows a warning instead of starting.
+    let _instance_guard = match single_instance::acquire() {
+        Ok(Some(guard)) => guard,
+        Ok(None) => {
+            single_instance::show_warning(
+                "CamNet is already running",
+                "CamNet is already running.\n\nUse the dashboard that is already open in your browser. This second window will close.",
+            );
+            std::process::exit(0);
+        }
+        Err(err) => {
+            eprintln!("[camnet] {}", err);
+            std::process::exit(1);
+        }
+    };
+
     let root_dir = resolve_root_dir();
     let data_dir = resolve_data_dir(&root_dir);
     let version = env!("CARGO_PKG_VERSION").to_string();
@@ -170,9 +187,19 @@ async fn main() {
         Ok(l) => l,
         Err(err) => {
             eprintln!("\n[ERROR] Could not start the server: {}", err);
-            if err.kind() == std::io::ErrorKind::AddrInUse {
+            let in_use = err.kind() == std::io::ErrorKind::AddrInUse;
+            if in_use {
                 eprintln!("Port already in use. Change it in data/config.json.");
             }
+            let message = if in_use {
+                format!(
+                    "CamNet could not start because port {} is already in use.\n\nCamNet may already be running, or another application is using this port. Close the other application or change httpPort in config.json.",
+                    state.config.http_port
+                )
+            } else {
+                format!("CamNet could not start the server:\n\n{}", err)
+            };
+            single_instance::show_warning("CamNet", &message);
             std::process::exit(1);
         }
     };
