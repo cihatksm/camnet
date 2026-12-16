@@ -187,8 +187,8 @@
 </script>
 
 <div class="min-h-screen bg-background">
-  <header class="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
-    <div class="mx-auto flex h-14 max-w-md items-center gap-2 px-4">
+  <header class="app-topbar sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
+    <div class="app-topbar-inner mx-auto flex h-14 max-w-md items-center gap-2 px-4">
       <a class="flex items-center gap-2.5" href="/mobile" data-link>
         <span class="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
           <Video class="size-4" />

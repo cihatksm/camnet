@@ -676,8 +676,8 @@
   });
 </script>
 
-<header class="sticky top-0 z-30 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/75">
-  <div class="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
+<header class="app-topbar sticky top-0 z-30 border-b bg-background/85 shadow-[0_1px_0_rgba(15,23,42,0.04)] backdrop-blur supports-[backdrop-filter]:bg-background/75 dark:shadow-[0_1px_0_rgba(255,255,255,0.04)]">
+  <div class="app-topbar-inner mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
     <a class="flex items-center gap-3" href="/" data-link>
       <span class="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
         <Video class="size-5" />

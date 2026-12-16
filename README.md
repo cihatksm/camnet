@@ -99,6 +99,7 @@ What it does:
 - Dashboard features: addresses, copy buttons, **QR code** for phones, camera management, stream settings, OBS/Windows virtual camera controls, certificate trust, update check and internet status.
 - **Windows Virtual Camera — no OBS**: registers and starts a system-wide camera. It appears in Windows Camera, Teams, Zoom, Discord, browsers and **Settings → Bluetooth &amp; devices → Cameras**; Device Manager lists virtual cameras under **Software devices**.
 - **Stream settings** card: pick a camera and edit resolution, frame rate, quality, rotation, camera side, mirror, microphone and preview. Settings are saved on the server and **applied live** to a phone that is already streaming.
+- Custom app-style top bar with **Window Controls Overlay** support: when installed as a desktop PWA (Chrome/Edge), the header becomes the draggable window titlebar and native window buttons sit in the top-right corner.
 - Data (cameras, settings, certificates) is stored in **`~/.camnet`**.
 - Copies the virtual camera media source to `C:\ProgramData\CamNet\vcam` on registration.
 
@@ -258,7 +259,7 @@ rust/              Rust server (API, WebSocket signaling, MJPEG)
 src/               Svelte UI (Tailwind CSS v4 + shadcn-svelte components)
   routes/Mobile.svelte  Mobile PWA sharing screen (/mobile)
 native/            Windows Media Foundation virtual camera binaries
-public/            Static assets (manifest, service worker, icons)
+public/            PWA manifest (Window Controls Overlay), service worker, icons
 ~/.camnet/         Data folder for packaged builds (data/ in a checkout)
   cameras.json     Registered cameras (id, name, key, settings)
   config.json      Server settings

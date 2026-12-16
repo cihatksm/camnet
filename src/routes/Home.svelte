@@ -474,19 +474,25 @@
   }
 </script>
 
-<header class="sticky top-0 z-30 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/75">
-  <div class="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
+<header class="app-topbar sticky top-0 z-30 border-b bg-background/85 shadow-[0_1px_0_rgba(15,23,42,0.04)] backdrop-blur supports-[backdrop-filter]:bg-background/75 dark:shadow-[0_1px_0_rgba(255,255,255,0.04)]">
+  <div class="app-topbar-inner mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
     <a class="flex items-center gap-3" href="/" data-link>
       <span class="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
         <Video class="size-5" />
       </span>
       <span class="flex flex-col leading-tight">
         <span class="text-base font-semibold tracking-tight">CamNet</span>
-        <span class="hidden text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground sm:block">
-          Local camera network
+        <span class="flex items-center gap-1.5 text-[9px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+          <span class="size-1.5 animate-pulse rounded-full bg-emerald-500"></span>
+          Server running
         </span>
       </span>
     </a>
+    <nav class="ml-4 hidden items-center gap-0.5 lg:flex" aria-label="Sections">
+      <a class="rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" href="#virtual-cameras">Virtual cameras</a>
+      <a class="rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" href="#cameras">Cameras</a>
+      <a class="rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" href="#network">Network</a>
+    </nav>
     <div class="flex-1"></div>
     {#if info}
       <Badge variant="outline" class="hidden gap-1.5 font-mono text-xs font-normal text-muted-foreground md:inline-flex">
@@ -494,6 +500,10 @@
         {info.primaryIp}:{info.httpPort}
       </Badge>
     {/if}
+    <a class="hidden rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:inline-flex sm:items-center sm:gap-1.5" href="/mobile" data-link>
+      <Video class="size-3.5" />
+      Mobile
+    </a>
     <ThemeToggle />
     <Button variant="outline" size="sm" class="gap-2" onclick={() => (showPair = true)}>
       <QrCode class="size-4" />
@@ -646,7 +656,7 @@
     </Card>
   </section>
 
-  <section class="space-y-4">
+  <section id="virtual-cameras" class="scroll-mt-24 space-y-4">
     <div class="space-y-1">
       <h2 class="text-lg font-semibold tracking-tight">Virtual camera outputs</h2>
       <p class="text-sm text-muted-foreground">
@@ -812,7 +822,7 @@
     </div>
   </section>
 
-  <section class="space-y-4">
+  <section id="cameras" class="scroll-mt-24 space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="space-y-1">
         <h2 class="text-lg font-semibold tracking-tight">Cameras</h2>
@@ -975,7 +985,7 @@
     {/if}
   </section>
 
-  <section class="grid gap-4 lg:grid-cols-5">
+  <section id="network" class="scroll-mt-24 grid gap-4 lg:grid-cols-5">
     <Card class="lg:col-span-3">
       <CardHeader>
         <CardTitle>Network access</CardTitle>

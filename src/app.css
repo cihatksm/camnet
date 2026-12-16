@@ -148,3 +148,26 @@ body.obs-mode {
   background: #000;
   overflow: hidden;
 }
+
+/* Custom app titlebar -------------------------------------------------------- */
+/* Desktop PWA (Window Controls Overlay): the header doubles as a draggable
+   custom titlebar while the native window buttons stay in the top-right. */
+.app-topbar {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.app-topbar-inner {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.app-topbar :is(a, button, input, select, textarea, [role='button'], .no-drag) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+@media (display-mode: window-controls-overlay) {
+  .app-topbar-inner {
+    padding-right: calc(
+      100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 1rem
+    );
+  }
+}
