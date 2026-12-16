@@ -134,7 +134,16 @@ async fn main() {
         && state.config.https_port != state.config.http_port;
     if https_enabled {
         match certs::ensure_certs(&data_dir) {
-            Ok((key_pem, cert_pem)) => {
+            Ok(cert_bundle) => {
+                let key_pem = cert_bundle.key;
+                let cert_pem = cert_bundle.cert;
+                if std::env::var("CAMNET_TRUST_CA").map(|v| v == "1" || v == "true").unwrap_or(false) {
+                    match certs::trust_ca_for_user(&data_dir) {
+                        Ok(true) => println!("[certs] Local CamNet CA added to the current user's trusted root store"),
+                        Ok(false) => {}
+                        Err(err) => eprintln!("[certs] Could not trust local CA for this user: {}", err),
+                    }
+                }
                 let https_addr = SocketAddr::new(bind_ip, state.config.https_port);
                 match std::net::TcpListener::bind(https_addr) {
                     Ok(listener) => {

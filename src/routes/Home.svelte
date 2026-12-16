@@ -1,10 +1,55 @@
 <script>
   import { onMount } from 'svelte';
+  import {
+    Activity,
+    ArrowUpCircle,
+    Camera as CameraIcon,
+    Cast,
+    Check,
+    CircleAlert,
+    Copy,
+    Download,
+    ExternalLink,
+    Eye,
+    Info,
+    LoaderCircle,
+    Monitor,
+    Plus,
+    QrCode,
+    RefreshCw,
+    Server,
+    Share2,
+    ShieldAlert,
+    ShieldCheck,
+    Square,
+    Trash2,
+    Users,
+    Video,
+    Wifi
+  } from '@lucide/svelte';
   import { api, getToken, setToken, snapshotUrl } from '../lib/api.js';
   import { copyText, deviceLabel, formatRelative, isSecureEnough, resolutionLabel } from '../lib/util.js';
   import { navigate } from '../lib/router.svelte.js';
   import { forgetOwnedCamera, getOwnedCamera, rememberOwnedCamera } from '../lib/identity.js';
   import ThemeToggle from '../lib/ThemeToggle.svelte';
+  import { Alert, AlertDescription, AlertTitle } from '$lib/components/ui/alert/index.js';
+  import { Badge } from '$lib/components/ui/badge/index.js';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardFooter,
+    CardHeader,
+    CardTitle
+  } from '$lib/components/ui/card/index.js';
+  import * as Dialog from '$lib/components/ui/dialog/index.js';
+  import { Label } from '$lib/components/ui/label/index.js';
+  import { Separator } from '$lib/components/ui/separator/index.js';
+  import { Skeleton } from '$lib/components/ui/skeleton/index.js';
+
+  const selectClass =
+    'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30';
 
   let cameras = $state([]);
   let info = $state(null);
@@ -12,6 +57,7 @@
   let error = $state('');
   let busy = $state(false);
   let copiedId = $state('');
+  let copiedKey = $state('');
   let showPair = $state(false);
   let failedThumbs = $state({});
   let ownedId = $state('');
@@ -29,6 +75,26 @@
 
   let updateInfo = $state(null);
   let updateChecking = $state(false);
+  let trustingCert = $state(false);
+  let certMessage = $state('');
+  let certError = $state(false);
+
+  async function trustCertOnPc() {
+    if (trustingCert) return;
+    trustingCert = true;
+    certMessage = '';
+    certError = false;
+    try {
+      const data = await api('/api/certs/trust', { method: 'POST', body: '{}' });
+      certMessage = data.message || 'Certificate trusted on this computer.';
+      certError = false;
+    } catch (err) {
+      certMessage = err.message || 'Could not trust the certificate.';
+      certError = true;
+    } finally {
+      trustingCert = false;
+    }
+  }
 
   async function checkUpdates(force = false) {
     if (updateChecking) return;
@@ -334,973 +400,678 @@
       }, 1700);
     }
   }
+
+  async function copyValue(text, key) {
+    if (!text) return;
+    const ok = await copyText(text);
+    if (!ok) return;
+    copiedKey = key;
+    setTimeout(() => {
+      if (copiedKey === key) copiedKey = '';
+    }, 1700);
+  }
 </script>
 
-<header class="topbar">
-  <div class="topbar-inner">
-    <a class="brand" href="/" data-link>
-      <span class="brand-mark">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <rect x="2.5" y="6" width="13" height="12" rx="3.4" fill="var(--accent)" />
-          <path d="M16.5 10.2 21.5 7v10l-5-3.2z" fill="var(--accent-2)" />
-          <circle cx="9" cy="12" r="2.6" fill="var(--logo-lens)" />
-        </svg>
+<header class="sticky top-0 z-30 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/75">
+  <div class="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
+    <a class="flex items-center gap-3" href="/" data-link>
+      <span class="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+        <Video class="size-5" />
       </span>
-      <span>CamNet<small>local camera network</small></span>
+      <span class="flex flex-col leading-tight">
+        <span class="text-base font-semibold tracking-tight">CamNet</span>
+        <span class="hidden text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground sm:block">
+          Local camera network
+        </span>
+      </span>
     </a>
-    <div class="grow"></div>
+    <div class="flex-1"></div>
     {#if info}
-      <span class="net-pill mono">{info.primaryIp}:{info.httpPort}</span>
+      <Badge variant="outline" class="hidden gap-1.5 font-mono text-xs font-normal text-muted-foreground md:inline-flex">
+        <Wifi class="size-3" />
+        {info.primaryIp}:{info.httpPort}
+      </Badge>
     {/if}
     <ThemeToggle />
-    <button class="btn" onclick={() => (showPair = true)} title="Connect phone" aria-label="Connect phone">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <rect x="3" y="3" width="7" height="7" rx="1.5" />
-        <rect x="14" y="3" width="7" height="7" rx="1.5" />
-        <rect x="3" y="14" width="7" height="7" rx="1.5" />
-        <path d="M14 14h3v3h-3zM20 14v2M14 20h2M20 20h1" />
-      </svg>
-      <span class="btn-label">Connect phone</span>
-    </button>
-    <button class="btn btn-primary" onclick={() => createCamera()}>
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-        <path d="M12 5v14M5 12h14" />
-      </svg>
-      {ownedCamera ? 'Continue sharing' : 'Share camera'}
-    </button>
+    <Button variant="outline" size="sm" class="gap-2" onclick={() => (showPair = true)}>
+      <QrCode class="size-4" />
+      <span class="hidden sm:inline">Connect phone</span>
+    </Button>
+    <Button size="sm" class="gap-2" onclick={() => createCamera()} disabled={busy}>
+      {#if busy}
+        <LoaderCircle class="size-4 animate-spin" />
+      {:else if ownedCamera}
+        <Video class="size-4" />
+      {:else}
+        <Plus class="size-4" />
+      {/if}
+      <span class="hidden sm:inline">{ownedCamera ? 'Continue sharing' : 'Share camera'}</span>
+    </Button>
   </div>
 </header>
 
-<main class="wrap">
-  <section class="hero">
-    <div class="hero-copy">
-      <div class="eyebrow">
-        <span class="dot dot-pulse" style="color: var(--accent)"></span>
-        Local network · no setup · no database
-      </div>
-      <h1>
-        Every device a camera.<br />
-        <span class="grad">Every camera an OBS source.</span>
-      </h1>
-      <p>
-        Phones, tablets and computers on the same Wi-Fi share their cameras.
-        Each device gets a fixed path, and you add each one as a separate Browser Source in OBS.
-      </p>
-      <div class="hero-actions">
-        <button class="btn btn-primary" onclick={() => createCamera()}>
-          {ownedCamera ? 'Continue sharing' : 'Share camera'}
-        </button>
-        {#if httpsHome && !isSecureEnough()}
-          <a class="btn" href={httpsHome}>Secure connection (HTTPS)</a>
-        {/if}
-      </div>
+<main class="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 lg:py-10">
+  <section class="space-y-2">
+    <div class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-primary">
+      <span class="size-1.5 rounded-full bg-primary"></span>
+      Workspace overview
     </div>
-
-    <aside class="hero-card card">
-      <div class="hero-card-head">
-        <span class="badge badge-live"><span class="dot dot-pulse"></span>Server online</span>
-        <span class="dim">{cameraCount} cameras</span>
-      </div>
-      <div class="server-rows">
-        <div class="server-row">
-          <span>Local address</span>
-          <b class="mono">{info?.primaryIp ?? '—'}</b>
-        </div>
-        <div class="server-row">
-          <span>HTTP</span>
-          <b class="mono">{info?.httpPort ?? '—'}</b>
-        </div>
-        <div class="server-row">
-          <span>HTTPS</span>
-          <b class="mono">{info?.httpsPort ?? 'off'}</b>
-        </div>
-        <div class="server-row">
-          <span>Live</span>
-          <b>{onlineCount} cameras</b>
-        </div>
-      </div>
-      <div class="hero-hint">
-        OBS source path
-        <code class="mono">{httpBase()}/c/&lt;camera-id&gt;</code>
-      </div>
-    </aside>
+    <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">Camera management</h1>
+    <p class="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+      Manage cameras on your local network and publish them to OBS, video calls and Windows applications.
+    </p>
   </section>
 
   {#if !isSecureEnough()}
-    <div class="alert alert-warn">
-      <span class="alert-icon">!</span>
-      <div>
-        <b>HTTPS is required to share a camera.</b>
-        Browsers only allow camera access in a secure context (HTTPS or localhost).
-        On your phone, open <span class="mono">{httpsHome || 'https://…'}</span> and choose
-        <b>Advanced → Proceed</b> on the certificate warning.
-      </div>
-    </div>
+    <Alert class="border-amber-500/40 bg-amber-500/5">
+      <ShieldAlert class="size-4 text-amber-600 dark:text-amber-400" />
+      <AlertTitle>HTTPS is required to share a camera</AlertTitle>
+      <AlertDescription>
+        Browsers only allow camera access in a secure context (HTTPS or localhost). Open
+        <span class="mx-1 font-mono text-xs">{httpsHome || 'https://…'}</span>
+        and accept the certificate warning once.
+      </AlertDescription>
+    </Alert>
   {/if}
 
   {#if error}
-    <div class="alert alert-danger">
-      <span class="alert-icon">!</span>
-      <div>{error}</div>
-    </div>
+    <Alert variant="destructive">
+      <CircleAlert class="size-4" />
+      <AlertTitle>Something went wrong</AlertTitle>
+      <AlertDescription>{error}</AlertDescription>
+    </Alert>
   {/if}
 
   {#if updateInfo?.updateAvailable}
-    <div class="alert alert-info update-banner">
-      <span class="alert-icon">↑</span>
-      <div>
-        <b>New version v{updateInfo.latestVersion} is available.</b>
-        You are using v{updateInfo.currentVersion}.
+    <Alert class="border-primary/30 bg-primary/5">
+      <ArrowUpCircle class="size-4 text-primary" />
+      <AlertTitle>Update v{updateInfo.latestVersion} is available</AlertTitle>
+      <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span>You are using v{updateInfo.currentVersion}.</span>
         {#if updateInfo.releaseUrl}
-          <a class="update-link" href={updateInfo.releaseUrl} target="_blank" rel="noreferrer">View release</a>
+          <a class="font-medium text-primary underline-offset-4 hover:underline" href={updateInfo.releaseUrl} target="_blank" rel="noreferrer">
+            View release
+          </a>
         {/if}
         {#if updateAsset?.url}
-          <a class="update-link" href={updateAsset.url} target="_blank" rel="noreferrer">Download</a>
+          <a class="font-medium text-primary underline-offset-4 hover:underline" href={updateAsset.url} target="_blank" rel="noreferrer">
+            Download installer
+          </a>
         {/if}
-      </div>
-    </div>
+      </AlertDescription>
+    </Alert>
   {/if}
 
-  <section class="section">
-    <div class="section-head">
-      <h2>OBS Virtual Camera</h2>
-      <span class="muted">Use OBS as a webcam in Zoom, Teams, Discord…</span>
-    </div>
-    <div class="card card-pad virtual-card">
-      <div class="virtual-row">
-        <div class="virtual-field">
-          <label for="virtual-cam">Camera</label>
-          <select id="virtual-cam" class="select" bind:value={virtualCamId}>
-            <option value="">Select a camera…</option>
-            {#each cameras as camera (camera.id)}
-              <option value={camera.id}>
-                {camera.name} · /c/{camera.id}{camera.online ? '' : ' (offline)'}
-              </option>
-            {/each}
-          </select>
+  <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <Card size="sm">
+      <CardContent class="flex-row items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="text-xs font-medium text-muted-foreground">Registered cameras</div>
+          <div class="text-2xl font-semibold tracking-tight">{loading ? '—' : cameraCount}</div>
+          <div class="text-[11px] text-muted-foreground">Device paths assigned</div>
         </div>
-        {#if virtualActive}
-          <button class="btn btn-danger" onclick={stopVirtual} disabled={virtualBusy}>
-            {virtualBusy ? 'Stopping…' : 'Stop virtual camera'}
-          </button>
-        {:else}
-          <button class="btn btn-primary" onclick={startVirtual} disabled={virtualBusy || !virtualCamId}>
-            {virtualBusy ? 'Starting…' : 'Start virtual camera'}
-          </button>
-        {/if}
-      </div>
+        <div class="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+          <CameraIcon class="size-4" />
+        </div>
+      </CardContent>
+    </Card>
+    <Card size="sm">
+      <CardContent class="flex-row items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="text-xs font-medium text-muted-foreground">Online now</div>
+          <div class="text-2xl font-semibold tracking-tight">{loading ? '—' : onlineCount}</div>
+          <div class="text-[11px] text-muted-foreground">Ready for viewers</div>
+        </div>
+        <div class="flex size-9 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <Activity class="size-4" />
+        </div>
+      </CardContent>
+    </Card>
+    <Card size="sm">
+      <CardContent class="flex-row items-center justify-between gap-3">
+        <div class="min-w-0 space-y-1">
+          <div class="text-xs font-medium text-muted-foreground">HTTP port</div>
+          <div class="text-2xl font-semibold tracking-tight">{info?.httpPort ?? '—'}</div>
+          <div class="truncate text-[11px] text-muted-foreground">OBS Browser Source &amp; MJPEG</div>
+        </div>
+        <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+          <Server class="size-4" />
+        </div>
+      </CardContent>
+    </Card>
+    <Card size="sm">
+      <CardContent class="flex-row items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="text-xs font-medium text-muted-foreground">Application</div>
+          <div class="text-2xl font-semibold tracking-tight">v{info?.version ?? '—'}</div>
+          <div class="text-[11px] text-muted-foreground">
+            {#if updateInfo?.error}
+              Update check unavailable
+            {:else if updateInfo?.updateAvailable}
+              Update v{updateInfo.latestVersion} available
+            {:else if updateInfo}
+              Up to date
+            {:else}
+              Checking for updates…
+            {/if}
+          </div>
+        </div>
+        <div class="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+          <ArrowUpCircle class="size-4" />
+        </div>
+      </CardContent>
+    </Card>
+  </section>
 
-      <div class="virtual-status">
-        <span class="dot" class:live={obsConnected}></span>
-        {#if obsConnected}
-          OBS connected{virtualActive ? ' · Virtual camera is live' : ''}
-        {:else}
-          OBS not connected — open OBS with the WebSocket server enabled.
-        {/if}
-      </div>
-
-      {#if virtualError}
-        <div class="virtual-error">{virtualError}</div>
-      {/if}
-
-      <p class="hint">
-        Starts OBS's Virtual Camera and adds a Browser Source for the selected camera.
-        Then pick <b>OBS Virtual Camera</b> in Zoom, Teams, Discord or the Windows Camera app.
-        Prefer no OBS? Use <b>Windows Camera (no OBS)</b> below.
+  <section class="space-y-4">
+    <div class="space-y-1">
+      <h2 class="text-lg font-semibold tracking-tight">Virtual camera outputs</h2>
+      <p class="text-sm text-muted-foreground">
+        Publish a CamNet camera as a webcam for OBS, Zoom, Teams, Discord and Windows applications.
       </p>
+    </div>
+    <div class="grid gap-4 lg:grid-cols-2">
+      <Card>
+        <CardHeader class="flex flex-row items-start justify-between gap-3 space-y-0">
+          <div class="flex items-start gap-3">
+            <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+              <Cast class="size-4" />
+            </div>
+            <div class="space-y-1">
+              <CardTitle>OBS Virtual Camera</CardTitle>
+              <CardDescription>Drive OBS Virtual Camera through OBS WebSocket.</CardDescription>
+            </div>
+          </div>
+          <Badge
+            variant={obsConnected ? 'default' : 'secondary'}
+            class={obsConnected ? 'bg-emerald-600 text-white hover:bg-emerald-600' : ''}
+          >
+            {obsConnected ? (virtualActive ? 'Live' : 'Connected') : 'Not connected'}
+          </Badge>
+        </CardHeader>
+        <CardContent class="space-y-4">
+          <div class="space-y-2">
+            <Label for="virtual-cam">Camera source</Label>
+            <select id="virtual-cam" class={selectClass} bind:value={virtualCamId}>
+              <option value="">Select a camera…</option>
+              {#each cameras as camera (camera.id)}
+                <option value={camera.id}>
+                  {camera.name} · /c/{camera.id}{camera.online ? '' : ' (offline)'}
+                </option>
+              {/each}
+            </select>
+          </div>
+          <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+            <span
+              class="mt-1 size-2 shrink-0 rounded-full {obsConnected ? 'bg-emerald-500' : 'bg-muted-foreground/50'}"
+            ></span>
+            <span>
+              {#if obsConnected}
+                OBS connected{virtualActive ? ' · Virtual camera is live' : ''}
+              {:else}
+                OBS not connected — open OBS with the WebSocket server enabled.
+              {/if}
+            </span>
+          </div>
+          {#if virtualError}
+            <div class="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+              {virtualError}
+            </div>
+          {/if}
+          <p class="text-xs leading-relaxed text-muted-foreground">
+            Starts OBS's Virtual Camera and adds a Browser Source for the selected camera. Then choose
+            <span class="font-medium text-foreground">OBS Virtual Camera</span> in your video app.
+          </p>
+        </CardContent>
+        <CardFooter class="gap-2">
+          {#if virtualActive}
+            <Button variant="destructive" onclick={stopVirtual} disabled={virtualBusy}>
+              {#if virtualBusy}
+                <LoaderCircle class="size-4 animate-spin" />
+              {:else}
+                <Square class="size-4" />
+              {/if}
+              {virtualBusy ? 'Stopping…' : 'Stop virtual camera'}
+            </Button>
+          {:else}
+            <Button onclick={startVirtual} disabled={virtualBusy || !virtualCamId}>
+              <LoaderCircle class="size-4 {virtualBusy ? 'animate-spin' : 'hidden'}" />
+              {#if !virtualBusy}<Video class="size-4" />{/if}
+              {virtualBusy ? 'Starting…' : 'Start virtual camera'}
+            </Button>
+          {/if}
+        </CardFooter>
+      </Card>
+
+      <Card>
+        <CardHeader class="flex flex-row items-start justify-between gap-3 space-y-0">
+          <div class="flex items-start gap-3">
+            <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+              <Monitor class="size-4" />
+            </div>
+            <div class="space-y-1">
+              <CardTitle>Windows Camera</CardTitle>
+              <CardDescription>System-wide virtual camera using Windows Media Foundation — no OBS.</CardDescription>
+            </div>
+          </div>
+          <Badge
+            variant={nativeVcamActive ? 'default' : 'secondary'}
+            class={nativeVcamActive ? 'bg-emerald-600 text-white hover:bg-emerald-600' : ''}
+          >
+            {nativeVcamActive ? 'Live' : nativeVcamRegistered ? 'Ready' : 'Not registered'}
+          </Badge>
+        </CardHeader>
+        <CardContent class="space-y-4">
+          <div class="space-y-2">
+            <Label for="native-virtual-cam">Camera source</Label>
+            <select id="native-virtual-cam" class={selectClass} bind:value={virtualCamId}>
+              <option value="">Select a camera…</option>
+              {#each cameras as camera (camera.id)}
+                <option value={camera.id}>
+                  {camera.name} · /c/{camera.id}{camera.online ? '' : ' (offline)'}
+                </option>
+              {/each}
+            </select>
+          </div>
+          <div class="flex items-start gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+            <span
+              class="mt-1 size-2 shrink-0 rounded-full {nativeVcamActive
+                ? 'bg-emerald-500'
+                : nativeVcamRegistered
+                  ? 'bg-primary'
+                  : 'bg-muted-foreground/50'}"
+            ></span>
+            <span>
+              {#if nativeVcamActive}
+                {nativeVcamDevice
+                  ? 'CamNet Virtual Camera is live in Windows'
+                  : 'Driver is running — waiting for Windows to list the camera…'}
+              {:else if !nativeVcamRegistered}
+                Not registered with Windows yet.
+              {:else}
+                Ready — select a camera and press Start.
+              {/if}
+            </span>
+          </div>
+          {#if nativeVcamError}
+            <div class="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+              {nativeVcamError}
+            </div>
+          {/if}
+          <p class="text-xs leading-relaxed text-muted-foreground">
+            Windows apps see <span class="font-medium text-foreground">CamNet Virtual Camera</span> in
+            Settings → Bluetooth &amp; devices → Cameras. Registration may ask for administrator permission once.
+          </p>
+        </CardContent>
+        <CardFooter class="flex flex-wrap gap-2">
+          {#if !nativeVcamRegistered}
+            <Button variant="outline" onclick={registerNativeVcam} disabled={nativeVcamBusy}>
+              {nativeVcamBusy ? 'Registering…' : 'Register with Windows'}
+            </Button>
+          {/if}
+          {#if nativeVcamActive}
+            <Button variant="destructive" onclick={stopNativeVirtualCamera} disabled={nativeVcamBusy}>
+              <Square class="size-4" />
+              {nativeVcamBusy ? 'Stopping…' : 'Stop Windows camera'}
+            </Button>
+          {:else}
+            <Button onclick={startNativeVirtualCamera} disabled={nativeVcamBusy || !virtualCamId}>
+              {#if nativeVcamBusy}
+                <LoaderCircle class="size-4 animate-spin" />
+              {:else}
+                <Video class="size-4" />
+              {/if}
+              {nativeVcamBusy ? 'Starting…' : 'Start Windows camera'}
+            </Button>
+          {/if}
+        </CardFooter>
+      </Card>
     </div>
   </section>
 
-  <section class="section">
-    <div class="section-head">
-      <h2>Windows Camera (no OBS)</h2>
-      <span class="muted">System-wide virtual camera using Windows Media Foundation</span>
-    </div>
-    <div class="card card-pad virtual-card">
-      <div class="virtual-row">
-        <div class="virtual-field">
-          <label for="native-virtual-cam">Camera</label>
-          <select id="native-virtual-cam" class="select" bind:value={virtualCamId}>
-            <option value="">Select a camera…</option>
-            {#each cameras as camera (camera.id)}
-              <option value={camera.id}>
-                {camera.name} · /c/{camera.id}{camera.online ? '' : ' (offline)'}
-              </option>
-            {/each}
-          </select>
-        </div>
-        {#if !nativeVcamRegistered}
-          <button class="btn" onclick={registerNativeVcam} disabled={nativeVcamBusy}>
-            {nativeVcamBusy ? 'Registering…' : 'Register with Windows'}
-          </button>
-        {/if}
-        {#if nativeVcamActive}
-          <button class="btn btn-danger" onclick={stopNativeVirtualCamera} disabled={nativeVcamBusy}>
-            {nativeVcamBusy ? 'Stopping…' : 'Stop Windows camera'}
-          </button>
-        {:else}
-          <button class="btn btn-primary" onclick={startNativeVirtualCamera} disabled={nativeVcamBusy || !virtualCamId}>
-            {nativeVcamBusy ? 'Starting…' : 'Start Windows camera'}
-          </button>
-        {/if}
+  <section class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="space-y-1">
+        <h2 class="text-lg font-semibold tracking-tight">Cameras</h2>
+        <p class="text-sm text-muted-foreground">
+          {onlineCount} online · {cameraCount} registered
+        </p>
       </div>
-
-      <div class="virtual-status">
-        <span class="dot" class:live={nativeVcamActive}></span>
-        {#if nativeVcamActive}
-          {nativeVcamDevice
-            ? 'CamNet Virtual Camera is live in Windows'
-            : 'Driver is running — waiting for Windows to list the camera…'}
-        {:else if !nativeVcamRegistered}
-          Not registered with Windows yet.
-        {:else}
-          Ready — select a camera and press Start.
-        {/if}
-      </div>
-
-      {#if nativeVcamError}
-        <div class="virtual-error">{nativeVcamError}</div>
+      {#if ownedCamera}
+        <Button variant="outline" size="sm" class="gap-2" onclick={() => createCamera(true)} title="Create an additional camera">
+          <Plus class="size-4" />
+          New camera
+        </Button>
       {/if}
-
-      <p class="hint">
-        Use CamNet as a webcam without OBS. Windows apps see <b>CamNet Virtual Camera</b>.
-        Find it in <b>Settings → Bluetooth &amp; devices → Cameras</b>; Device Manager lists
-        virtual cameras under <b>Software devices</b>. Registration needs administrator rights
-        (CamNet already runs elevated).
-      </p>
-    </div>
-  </section>
-
-  <section class="section">
-    <div class="section-head">
-      <h2>Cameras</h2>
-      <div class="section-head-meta">
-        <span class="muted">{onlineCount} online · {cameraCount} registered</span>
-        {#if ownedCamera}
-          <button class="btn btn-sm" onclick={() => createCamera(true)} title="Create an additional camera">
-            + New camera
-          </button>
-        {/if}
-      </div>
     </div>
 
     {#if loading}
-      <div class="loading"><span class="spinner"></span> Loading…</div>
-    {:else if cameras.length === 0}
-      <div class="empty card">
-        <div class="empty-art">
-          <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
-            <rect x="2.5" y="6" width="13" height="12" rx="3.4" />
-            <path d="M16.5 10.2 21.5 7v10l-5-3.2z" />
-            <circle cx="9" cy="12" r="2.6" />
-          </svg>
-        </div>
-        <h3>No cameras yet</h3>
-        <p class="muted">
-          Create your first camera on this computer or on a phone connected to the same network.
-          As soon as you start streaming, the OBS link is ready.
-        </p>
-        <div class="empty-actions">
-          <button class="btn btn-primary" onclick={() => createCamera()}>Create camera</button>
-          <button class="btn" onclick={() => (showPair = true)}>Connect phone</button>
-        </div>
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {#each Array(3) as _}
+          <Card class="gap-0 overflow-hidden py-0">
+            <Skeleton class="aspect-video w-full rounded-none" />
+            <div class="space-y-3 p-4">
+              <div class="flex items-center justify-between gap-2">
+                <Skeleton class="h-4 w-32" />
+                <Skeleton class="h-5 w-16" />
+              </div>
+              <Skeleton class="h-3 w-24" />
+              <div class="flex gap-2">
+                <Skeleton class="h-8 w-24" />
+                <Skeleton class="h-8 w-20" />
+              </div>
+            </div>
+          </Card>
+        {/each}
       </div>
+    {:else if cameras.length === 0}
+      <Card>
+        <CardContent class="flex flex-col items-center gap-3 px-6 py-14 text-center">
+          <div class="flex size-14 items-center justify-center rounded-xl border bg-muted/50 text-muted-foreground">
+            <CameraIcon class="size-7" />
+          </div>
+          <div class="space-y-1">
+            <h3 class="text-base font-semibold">No cameras yet</h3>
+            <p class="mx-auto max-w-md text-sm text-muted-foreground">
+              Create your first camera on this computer or on a phone connected to the same network.
+              As soon as streaming starts, the OBS link is ready.
+            </p>
+          </div>
+          <div class="mt-2 flex flex-wrap justify-center gap-2">
+            <Button class="gap-2" onclick={() => createCamera()}>
+              <Plus class="size-4" />
+              Create camera
+            </Button>
+            <Button variant="outline" class="gap-2" onclick={() => (showPair = true)}>
+              <QrCode class="size-4" />
+              Connect phone
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
     {:else}
-      <div class="cam-grid">
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {#each cameras as camera (camera.id)}
-          <article class="cam-card card">
-            <div class="thumb">
+          <Card class="gap-0 overflow-hidden py-0 transition-shadow hover:shadow-md">
+            <div class="relative aspect-video overflow-hidden border-b bg-muted/50">
               {#if camera.snapshotTs && !failedThumbs[thumbKey(camera)]}
                 <img
+                  class="size-full object-cover"
                   src={snapshotUrl(camera.id, camera.snapshotTs)}
                   alt={`${camera.name} preview`}
                   loading="lazy"
                   onerror={() => thumbFailed(thumbKey(camera))}
                 />
               {:else}
-                <div class="thumb-empty">
-                  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                    <rect x="2.5" y="6" width="13" height="12" rx="3.4" />
-                    <path d="M16.5 10.2 21.5 7v10l-5-3.2z" />
-                  </svg>
-                  <span>{camera.online ? 'Preparing video…' : 'No stream yet'}</span>
+                <div class="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground">
+                  <Video class="size-8 opacity-50" />
+                  <span class="text-xs">{camera.online ? 'Preparing video…' : 'No stream yet'}</span>
                 </div>
               {/if}
 
-              <div class="thumb-badges">
+              <div class="absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">
                 {#if camera.online}
-                  <span class="badge badge-live"><span class="dot dot-pulse"></span>Live</span>
+                  <Badge class="bg-emerald-600 text-white hover:bg-emerald-600">
+                    <span class="size-1.5 animate-pulse rounded-full bg-white"></span>
+                    Live
+                  </Badge>
                 {:else}
-                  <span class="badge badge-off">Offline</span>
+                  <Badge variant="secondary">Offline</Badge>
                 {/if}
                 {#if camera.id === ownedId}
-                  <span class="badge badge-info">This device</span>
+                  <Badge variant="outline" class="bg-background/80 backdrop-blur">This device</Badge>
                 {/if}
                 {#if camera.online && camera.viewers > 0}
-                  <span class="badge badge-info">{camera.viewers} viewers</span>
+                  <Badge variant="outline" class="gap-1 bg-background/80 backdrop-blur">
+                    <Users class="size-3" />
+                    {camera.viewers}
+                  </Badge>
                 {/if}
               </div>
 
               {#if camera.status?.width}
-                <div class="thumb-meta mono">
+                <div class="absolute bottom-2.5 right-2.5 rounded-md bg-background/85 px-2 py-1 font-mono text-[11px] text-muted-foreground backdrop-blur">
                   {resolutionLabel(camera.status)} · {camera.status.fps} fps
                 </div>
               {/if}
             </div>
 
-            <div class="cam-body">
-              <div class="cam-head">
-                <h3 title={camera.name}>{camera.name}</h3>
-                <code class="cam-id mono">/c/{camera.id}</code>
-              </div>
-              <div class="cam-sub">
-                {#if camera.online}
-                  <span class="live-text">Live</span>
-                {:else}
-                  <span>{camera.lastSeen ? `Last seen ${formatRelative(camera.lastSeen)}` : 'Never connected'}</span>
-                {/if}
+            <div class="space-y-3 p-4">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 space-y-1">
+                  <h3 class="truncate text-sm font-semibold" title={camera.name}>{camera.name}</h3>
+                  <p class="text-xs text-muted-foreground">
+                    {#if camera.online}
+                      <span class="font-medium text-emerald-600 dark:text-emerald-400">Live</span>
+                    {:else}
+                      {camera.lastSeen ? `Last seen ${formatRelative(camera.lastSeen)}` : 'Never connected'}
+                    {/if}
+                  </p>
+                </div>
+                <Badge variant="outline" class="shrink-0 font-mono text-[11px] font-normal text-muted-foreground">
+                  /c/{camera.id}
+                </Badge>
               </div>
 
-              <div class="cam-actions">
-                <button class="btn btn-sm" onclick={() => copyObs(camera)}>
+              <Separator />
+
+              <div class="flex flex-wrap items-center gap-1.5">
+                <Button variant="outline" size="sm" class="gap-1.5" onclick={() => copyObs(camera)}>
                   {#if copiedId === camera.id}
-                    <span class="ok">✓ Copied</span>
+                    <Check class="size-3.5 text-emerald-600" />
+                    Copied
                   {:else}
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                      <rect x="9" y="9" width="11" height="11" rx="2.5" />
-                      <path d="M15 5.5A2.5 2.5 0 0 0 12.5 3h-7A2.5 2.5 0 0 0 3 5.5v7A2.5 2.5 0 0 0 5.5 15" />
-                    </svg>
+                    <Copy class="size-3.5" />
                     OBS link
                   {/if}
-                </button>
-                <a class="btn btn-sm btn-ghost" href={`/c/${camera.id}`} target="_blank" rel="noreferrer">
+                </Button>
+                <Button variant="ghost" size="sm" class="gap-1.5" href={`/c/${camera.id}`} target="_blank" rel="noreferrer">
+                  <Eye class="size-3.5" />
                   Watch
-                </a>
+                </Button>
                 {#if getToken(camera.id)}
-                  <a class="btn btn-sm btn-ghost" href={shareHref(camera.id)} data-link>Share</a>
-                  <button class="btn btn-sm btn-danger" onclick={() => removeCamera(camera)} title="Delete camera">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                      <path d="M4 7h16M9 7V4.5h6V7M6.5 7l.8 12.5h9.4L17.5 7" />
-                    </svg>
-                  </button>
+                  <Button variant="ghost" size="sm" class="gap-1.5" href={shareHref(camera.id)} data-link>
+                    <Share2 class="size-3.5" />
+                    Share
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    class="ml-auto text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    onclick={() => removeCamera(camera)}
+                    title="Delete camera"
+                  >
+                    <Trash2 class="size-4" />
+                  </Button>
                 {/if}
               </div>
             </div>
-          </article>
+          </Card>
         {/each}
       </div>
     {/if}
   </section>
 
-  <section class="steps">
-    <div class="step card">
-      <span class="step-no">1</span>
-      <h4>Connect your phone</h4>
-      <p class="muted">Scan the QR code or open the network address. Accept the certificate warning once.</p>
-    </div>
-    <div class="step card">
-      <span class="step-no">2</span>
-      <h4>Start streaming</h4>
-      <p class="muted">Give the device a name and allow camera access. Each device gets its own path.</p>
-    </div>
-    <div class="step card">
-      <span class="step-no">3</span>
-      <h4>Add to OBS</h4>
-      <p class="muted">Browser Source → paste the <span class="mono">/c/&lt;id&gt;</span> path as the URL.</p>
-    </div>
+  <section class="grid gap-4 lg:grid-cols-5">
+    <Card class="lg:col-span-3">
+      <CardHeader>
+        <CardTitle>Network access</CardTitle>
+        <CardDescription>Addresses for browsers on this computer and devices on your local network.</CardDescription>
+      </CardHeader>
+      <CardContent class="space-y-4">
+        <div class="space-y-1.5">
+          <Label class="text-xs text-muted-foreground">This computer</Label>
+          <div class="flex items-center gap-2">
+            <code class="flex-1 truncate rounded-md border bg-muted/50 px-3 py-2 font-mono text-xs">
+              {info ? `http://localhost:${info.httpPort}` : '—'}
+            </code>
+            <Button
+              variant="outline"
+              size="sm"
+              class="gap-1.5"
+              onclick={() => copyValue(info ? `http://localhost:${info.httpPort}` : '', 'local')}
+            >
+              {#if copiedKey === 'local'}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
+              Copy
+            </Button>
+          </div>
+        </div>
+        <div class="space-y-1.5">
+          <Label class="text-xs text-muted-foreground">Devices on your LAN</Label>
+          <div class="flex items-center gap-2">
+            <code class="flex-1 truncate rounded-md border bg-muted/50 px-3 py-2 font-mono text-xs">
+              {httpBase()}
+            </code>
+            <Button variant="outline" size="sm" class="gap-1.5" onclick={() => copyValue(httpBase(), 'http')}>
+              {#if copiedKey === 'http'}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
+              Copy
+            </Button>
+          </div>
+        </div>
+        <div class="space-y-1.5">
+          <Label class="text-xs text-muted-foreground">Camera sharing (HTTPS)</Label>
+          <div class="flex items-center gap-2">
+            <code class="flex-1 truncate rounded-md border bg-muted/50 px-3 py-2 font-mono text-xs">
+              {httpsHome || 'disabled'}
+            </code>
+            <Button
+              variant="outline"
+              size="sm"
+              class="gap-1.5"
+              disabled={!httpsHome}
+              onclick={() => copyValue(httpsHome, 'https')}
+            >
+              {#if copiedKey === 'https'}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
+              Copy
+            </Button>
+          </div>
+        </div>
+        <Separator />
+        <div class="space-y-2">
+          <Label class="text-xs text-muted-foreground">HTTPS certificate</Label>
+          <p class="text-xs leading-relaxed text-muted-foreground">
+            CamNet creates a local certificate authority once. Trust it on this computer or install it
+            on a phone to remove the browser warning and avoid repeated certificate prompts.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" class="gap-1.5" onclick={trustCertOnPc} disabled={trustingCert}>
+              {#if trustingCert}
+                <LoaderCircle class="size-4 animate-spin" />
+              {:else}
+                <ShieldCheck class="size-4" />
+              {/if}
+              Trust on this PC
+            </Button>
+            <Button variant="outline" size="sm" class="gap-1.5" href="/api/certs/ca.crt" download="camnet-ca.crt">
+              <Download class="size-4" />
+              Download CA certificate
+            </Button>
+          </div>
+          {#if certMessage}
+            <p class="text-xs {certError ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400'}">
+              {certMessage}
+            </p>
+          {/if}
+        </div>
+      </CardContent>
+    </Card>
+
+    <Card class="lg:col-span-2">
+      <CardHeader>
+        <CardTitle>Quick start</CardTitle>
+        <CardDescription>Three steps from a phone to an OBS source.</CardDescription>
+      </CardHeader>
+      <CardContent class="space-y-4">
+        <div class="flex gap-3">
+          <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">1</span>
+          <div class="space-y-0.5">
+            <div class="text-sm font-medium">Connect your phone</div>
+            <p class="text-xs leading-relaxed text-muted-foreground">
+              Scan the QR code or open the LAN address and accept the certificate warning once.
+            </p>
+          </div>
+        </div>
+        <div class="flex gap-3">
+          <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">2</span>
+          <div class="space-y-0.5">
+            <div class="text-sm font-medium">Start streaming</div>
+            <p class="text-xs leading-relaxed text-muted-foreground">
+              Allow camera access. Each device gets its own stable path automatically.
+            </p>
+          </div>
+        </div>
+        <div class="flex gap-3">
+          <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">3</span>
+          <div class="space-y-0.5">
+            <div class="text-sm font-medium">Add to OBS</div>
+            <p class="text-xs leading-relaxed text-muted-foreground">
+              Browser Source → paste the <span class="font-mono">/c/&lt;id&gt;</span> path as the URL.
+            </p>
+          </div>
+        </div>
+        <Button variant="outline" size="sm" class="w-full gap-2" onclick={() => (showPair = true)}>
+          <QrCode class="size-4" />
+          Show connection QR code
+        </Button>
+      </CardContent>
+    </Card>
   </section>
 
-  <footer class="foot">
-    <span>CamNet v{info?.version ?? '1.0.0'}</span>
-    <span class="dim">·</span>
-    <span>Video never leaves your devices; it only travels over your local network.</span>
-    <span class="grow"></span>
-    <button class="update-btn" type="button" onclick={() => checkUpdates(true)} disabled={updateChecking}>
-      {updateChecking ? 'Checking updates…' : 'Check for updates'}
-    </button>
+  <footer class="flex flex-wrap items-center gap-x-4 gap-y-3 border-t pt-6 text-xs text-muted-foreground">
+    <span class="font-medium text-foreground">CamNet v{info?.version ?? '1.0.0'}</span>
+    <span class="hidden sm:inline">Video never leaves your devices; it only travels over your local network.</span>
+    <span class="flex-1"></span>
+    <Button variant="ghost" size="sm" class="gap-2 text-xs text-muted-foreground" onclick={() => checkUpdates(true)} disabled={updateChecking}>
+      {#if updateChecking}
+        <LoaderCircle class="size-3.5 animate-spin" />
+        Checking…
+      {:else}
+        <RefreshCw class="size-3.5" />
+        Check for updates
+      {/if}
+    </Button>
     {#if updateInfo && !updateChecking}
       {#if updateInfo.error}
-        <span class="dim">Update check failed</span>
+        <span>Update check failed</span>
       {:else if updateInfo.updateAvailable}
-        <span class="update-ok">v{updateInfo.latestVersion} available</span>
+        <Badge variant="secondary" class="text-primary">v{updateInfo.latestVersion} available</Badge>
       {:else}
-        <span class="dim">Up to date</span>
+        <Badge variant="outline" class="font-normal text-muted-foreground">Up to date</Badge>
       {/if}
     {/if}
-    <a class="dim" href="/api/cameras" target="_blank" rel="noreferrer">API</a>
+    <a class="inline-flex items-center gap-1 underline-offset-4 hover:text-foreground hover:underline" href="/api/cameras" target="_blank" rel="noreferrer">
+      API
+      <ExternalLink class="size-3" />
+    </a>
   </footer>
 </main>
 
-{#if showPair}
-  <div class="modal-wrap">
-    <div class="modal card card-pad">
-      <h3>Connect a phone</h3>
-      <p class="muted">
-        Scan this QR code with your phone camera to share it.
-        On the certificate warning, choose <b>Advanced → Proceed</b>.
-      </p>
-      <div class="qr-box">
-        <img src={qrSrc} alt="QR code for the connection" />
+<Dialog.Root bind:open={showPair}>
+  <Dialog.Content class="sm:max-w-md">
+    <Dialog.Header>
+      <Dialog.Title>Connect a phone</Dialog.Title>
+      <Dialog.Description>
+        Scan this QR code with your phone camera to share it. On the certificate warning, choose
+        <span class="font-medium text-foreground">Advanced → Proceed</span>, or install the
+        <a class="font-medium text-primary underline-offset-4 hover:underline" href="/api/certs/ca.crt" download="camnet-ca.crt">
+          CamNet CA certificate
+        </a> to remove the warning permanently.
+      </Dialog.Description>
+    </Dialog.Header>
+    <div class="flex flex-col items-center gap-4 py-2">
+      <div class="rounded-xl border bg-white p-3 shadow-sm">
+        <img src={qrSrc} alt="QR code for the connection" class="size-52" />
       </div>
-      <div class="code-row"><code>{pairUrl}</code></div>
-      <div class="modal-actions">
-        <button class="btn" onclick={() => (showPair = false)}>Close</button>
+      <div class="flex w-full items-center gap-2 rounded-md border bg-muted/40 px-3 py-2">
+        <code class="flex-1 truncate font-mono text-xs">{pairUrl}</code>
+        <Button variant="outline" size="sm" onclick={() => copyValue(pairUrl, 'pair')}>
+          {copiedKey === 'pair' ? 'Copied' : 'Copy'}
+        </Button>
       </div>
     </div>
-  </div>
-{/if}
+    <Dialog.Footer>
+      <Button variant="outline" onclick={() => (showPair = false)}>Close</Button>
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>
 
-<style>
-  .update-banner {
-    margin-bottom: 16px;
-  }
-  .update-link {
-    margin-left: 6px;
-    color: var(--accent);
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .update-link:hover {
-    text-decoration: underline;
-  }
-  .update-btn {
-    background: transparent;
-    border: none;
-    padding: 0;
-    color: var(--dim);
-    font: inherit;
-    cursor: pointer;
-  }
-  .update-btn:hover:not(:disabled) {
-    color: var(--text);
-  }
-  .update-btn:disabled {
-    cursor: default;
-    opacity: 0.7;
-  }
-  .update-ok {
-    color: var(--ok-text, var(--accent));
-    font-weight: 600;
-  }
-  .net-pill {
-    padding: 5px 10px;
-    border-radius: 8px;
-    border: 1px solid var(--line);
-    background: var(--bg-soft);
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .hero {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.65fr);
-    gap: 30px;
-    align-items: center;
-    padding: 54px 0 38px;
-  }
-
-  .eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 11.5px;
-    font-weight: 650;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--muted);
-    margin-bottom: 16px;
-  }
-
-  h1 {
-    font-size: clamp(30px, 4.4vw, 50px);
-    line-height: 1.08;
-    letter-spacing: -0.035em;
-    font-weight: 720;
-  }
-
-  .hero-copy p {
-    max-width: 560px;
-    margin-top: 18px;
-    color: var(--muted);
-    font-size: 15.5px;
-    line-height: 1.65;
-  }
-
-  .hero-actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 26px;
-    flex-wrap: wrap;
-  }
-
-  .hero-card {
-    padding: 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .hero-card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    font-size: 12.5px;
-  }
-
-  .server-rows {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    border-radius: 10px;
-    overflow: hidden;
-    border: 1px solid var(--line-soft);
-  }
-
-  .server-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 9px 12px;
-    background: var(--bg-soft);
-    font-size: 13px;
-  }
-
-  .server-row span {
-    color: var(--dim);
-  }
-
-  .server-row b {
-    font-weight: 600;
-  }
-
-  .hero-hint {
-    font-size: 11.5px;
-    color: var(--dim);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .hero-hint code {
-    display: block;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: var(--bg-soft);
-    border: 1px solid var(--line-soft);
-    color: var(--ok-text-strong);
-    font-size: 11.5px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .section {
-    margin-top: 34px;
-  }
-
-  .section-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 14px;
-  }
-
-  .section-head h2 {
-    font-size: 19px;
-    letter-spacing: -0.01em;
-  }
-
-  .section-head span {
-    font-size: 13px;
-  }
-
-  .section-head-meta {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
-  .loading {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: var(--muted);
-    padding: 40px 0;
-    justify-content: center;
-  }
-
-  .empty {
-    padding: 46px 24px;
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .empty-art {
-    width: 76px;
-    height: 76px;
-    border-radius: 20px;
-    display: grid;
-    place-items: center;
-    color: var(--dim);
-    background: var(--bg-soft);
-    border: 1px solid var(--line);
-    margin-bottom: 8px;
-  }
-
-  .empty h3 {
-    font-size: 18px;
-  }
-
-  .empty p {
-    max-width: 460px;
-    font-size: 14px;
-  }
-
-  .empty-actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 14px;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-
-  .cam-card {
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    transition: border-color 0.18s, transform 0.18s;
-  }
-
-  .cam-card:hover {
-    border-color: var(--hover-line);
-    transform: translateY(-1px);
-  }
-
-  .thumb {
-    position: relative;
-    aspect-ratio: 16 / 9;
-    background:
-      var(--thumb-bg);
-    border-bottom: 1px solid var(--line-soft);
-    overflow: hidden;
-  }
-
-  .thumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-
-  .thumb-empty {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 9px;
-    color: var(--dim);
-    font-size: 12.5px;
-  }
-
-  .thumb-badges {
-    position: absolute;
-    top: 9px;
-    left: 9px;
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  .thumb-meta {
-    position: absolute;
-    right: 9px;
-    bottom: 9px;
-    padding: 4px 8px;
-    border-radius: 7px;
-    background: var(--thumb-meta-bg);
-    backdrop-filter: blur(6px);
-    color: var(--muted);
-    font-size: 11px;
-  }
-
-  .cam-body {
-    padding: 13px 14px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    flex: 1;
-  }
-
-  .cam-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  .cam-head h3 {
-    font-size: 15.5px;
-    font-weight: 640;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .cam-id {
-    font-size: 10.5px;
-    color: var(--dim);
-    background: var(--bg-soft);
-    border: 1px solid var(--line-soft);
-    padding: 3px 7px;
-    border-radius: 6px;
-    white-space: nowrap;
-    max-width: 52%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .cam-sub {
-    font-size: 12.5px;
-    color: var(--dim);
-  }
-
-  .live-text {
-    color: var(--ok-text);
-  }
-
-  .cam-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: auto;
-    padding-top: 4px;
-    flex-wrap: wrap;
-  }
-
-  .ok {
-    color: var(--ok-text);
-  }
-
-  .alert-icon {
-    display: grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    flex: none;
-    font-size: 12px;
-    font-weight: 800;
-    color: var(--warn);
-    border: 1px solid var(--warn-line);
-    background: var(--warn-bg);
-  }
-
-  .alert-danger .alert-icon {
-    color: var(--danger);
-    border-color: var(--danger-line-strong);
-    background: var(--danger-bg-strong);
-  }
-
-  .alert {
-    margin-top: 16px;
-  }
-
-  .steps {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 14px;
-    margin: 34px 0 10px;
-  }
-
-  .step {
-    padding: 16px;
-    position: relative;
-  }
-
-  .step-no {
-    display: inline-grid;
-    place-items: center;
-    width: 23px;
-    height: 23px;
-    border-radius: 7px;
-    font-size: 11.5px;
-    font-weight: 700;
-    color: var(--accent-ink);
-    background: var(--step-bg);
-    margin-bottom: 10px;
-  }
-
-  .step h4 {
-    font-size: 14px;
-    margin-bottom: 5px;
-  }
-
-  .step p {
-    font-size: 12.5px;
-    line-height: 1.6;
-  }
-
-  .foot {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding: 28px 0 34px;
-    font-size: 12px;
-    color: var(--dim);
-    border-top: 1px solid var(--line-soft);
-    margin-top: 28px;
-  }
-
-  .modal-wrap {
-    position: fixed;
-    inset: 0;
-    z-index: 80;
-    display: grid;
-    place-items: center;
-    padding: 20px;
-    background: var(--overlay);
-    backdrop-filter: blur(6px);
-  }
-
-  .modal {
-    width: min(420px, 100%);
-    display: flex;
-    flex-direction: column;
-    gap: 13px;
-    box-shadow: var(--shadow);
-    animation: modal-in 0.16s ease-out;
-  }
-
-  @keyframes modal-in {
-    from {
-      opacity: 0;
-      transform: translateY(8px) scale(0.99);
-    }
-  }
-
-  .modal h3 {
-    font-size: 18px;
-  }
-
-  .modal p {
-    font-size: 13px;
-    line-height: 1.6;
-  }
-
-  .modal-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 4px;
-  }
-
-  .qr-box {
-    background: #fff;
-    padding: 12px;
-    border-radius: 12px;
-    display: grid;
-    place-items: center;
-    align-self: center;
-  }
-
-  .qr-box img {
-    width: 220px;
-    height: 220px;
-    display: block;
-  }
-
-  .virtual-card {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .virtual-row {
-    display: flex;
-    align-items: flex-end;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  .virtual-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    flex: 1;
-    min-width: 220px;
-  }
-
-  .virtual-field label {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--dim);
-  }
-
-  .virtual-status {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-
-  .virtual-status .dot {
-    color: var(--dim);
-  }
-
-  .virtual-status .dot.live {
-    color: var(--accent);
-    animation: pulse 2s ease-out infinite;
-  }
-
-  .virtual-error {
-    font-size: 12.5px;
-    color: var(--danger);
-  }
-
-  @media (max-width: 900px) {
-    .hero {
-      grid-template-columns: 1fr;
-      gap: 22px;
-      padding-top: 34px;
-    }
-    .hero-card {
-      max-width: 520px;
-    }
-    .steps {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  @media (max-width: 620px) {
-    .net-pill {
-      display: none;
-    }
-    .topbar-inner {
-      gap: 8px;
-    }
-    .topbar-inner .btn {
-      padding: 0 11px;
-      font-size: 13px;
-    }
-    .topbar-inner .btn-label {
-      display: none;
-    }
-    .hero {
-      padding-top: 26px;
-    }
-    .cam-grid {
-      grid-template-columns: 1fr;
-    }
-  }
-</style>

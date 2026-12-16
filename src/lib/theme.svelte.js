@@ -34,7 +34,7 @@ let mediaQuery = null;
 
 function updateMetaColor(dark) {
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', dark ? '#0b1017' : '#ffffff');
+  if (meta) meta.setAttribute('content', dark ? '#09090b' : '#ffffff');
 }
 
 function apply() {
@@ -43,8 +43,9 @@ function apply() {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   root.dataset.theme = theme.resolved;
+  root.classList.toggle('dark', dark);
   root.style.colorScheme = theme.resolved;
-  root.style.backgroundColor = dark ? '#0b1017' : '#ffffff';
+  root.style.backgroundColor = dark ? '#09090b' : '#ffffff';
   updateMetaColor(dark);
 }
 

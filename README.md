@@ -119,6 +119,29 @@ It opens full-screen without the browser address bar and loads faster thanks to 
 
 ---
 
+## HTTPS certificate (removing the browser warning)
+
+CamNet creates a local **CamNet Local CA** on first run and signs the HTTPS
+certificate for `localhost`, `127.0.0.1`, the computer name and every current LAN
+address with it. The CA stays the same across renewals, so a device that trusts it
+once keeps trusting it after the certificate is renewed (for example when the LAN
+IP changes).
+
+- **This computer:** the desktop app automatically adds the CamNet Local CA to the
+  current Windows user's trusted root store (no administrator rights needed).
+  From the web interface use **Network access → Trust on this PC**.
+- **Phones / other devices:** use **Download CA certificate** (also available at
+  `/api/certs/ca.crt`) and install it once. On Android: Settings → Security →
+  Encryption & credentials → Install a certificate → CA certificate. On iOS:
+  install the downloaded profile, then enable it in Settings → General → About →
+  Certificate Trust Settings.
+- Certificate files are stored in the data folder under `certs/`:
+  `ca.pem` / `ca.der` / `ca.key` (local CA) and `cert.pem` / `key.pem` (server
+  certificate). The server certificate is renewed automatically when it is close
+  to expiry or the LAN addresses change.
+
+---
+
 ## Windows camera (no OBS)
 
 CamNet can register itself as a **system-wide Windows camera** using the Media Foundation virtual camera API. No OBS installation is required.
@@ -222,7 +245,7 @@ The watch page reconnects automatically. If WebRTC produces no frames within 8 s
 
 ```
 rust/              Rust server (API, WebSocket signaling, MJPEG)
-src/               Svelte UI
+src/               Svelte UI (Tailwind CSS v4 + shadcn-svelte components)
 electron/          Desktop app (Electron main process + control panel)
 public/            Static assets (manifest, service worker, icons)
 ~/.camnet/         Data folder (created on first run)

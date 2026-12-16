@@ -117,7 +117,8 @@ async function startBackend() {
     ...process.env,
     CAMNET_DATA_DIR: dataDir(),
     CAMNET_ROOT_DIR: rootDir,
-    CAMNET_ADMIN_TOKEN: adminToken
+    CAMNET_ADMIN_TOKEN: adminToken,
+    CAMNET_TRUST_CA: '1'
   };
   let stderrText = '';
   const proc = spawn(binary, [], {

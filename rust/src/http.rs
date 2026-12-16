@@ -408,6 +408,53 @@ async fn camera_snapshot(State(state): State<Shared>, Path(id): Path<String>) ->
     resp
 }
 
+async fn cert_ca_download(State(state): State<Shared>) -> Response {
+    let data_dir = state.store.lock().unwrap().data_dir.clone();
+    match crate::certs::ca_der_bytes(&data_dir) {
+        Ok(der) => {
+            let mut resp = Response::new(Body::from(der));
+            let h = resp.headers_mut();
+            h.insert(
+                header::CONTENT_TYPE,
+                "application/x-x509-ca-cert".parse().unwrap(),
+            );
+            h.insert(
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"camnet-ca.crt\"".parse().unwrap(),
+            );
+            h.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+            resp
+        }
+        Err(err) => err_res(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "ca_error",
+            Some(&err),
+        ),
+    }
+}
+
+async fn cert_trust_pc(State(state): State<Shared>) -> Response {
+    let data_dir = state.store.lock().unwrap().data_dir.clone();
+    match crate::certs::trust_ca_for_user(&data_dir) {
+        Ok(added) => json_res(
+            StatusCode::OK,
+            json!({
+                "ok": true,
+                "added": added,
+                "message": if added {
+                    "CamNet Local CA added to the Windows trusted root store. Restart your browser if it still shows a certificate warning."
+                } else {
+                    "CamNet Local CA is already trusted on this computer."
+                }
+            }),
+        ),
+        Err(err) => json_res(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({ "error": "trust_failed", "message": err }),
+        ),
+    }
+}
+
 async fn qr_svg(Query(query): Query<HashMap<String, String>>) -> Response {
     let text = slice_chars(query.get("text").map(|s| s.as_str()).unwrap_or(""), 800);
     if text.is_empty() {
@@ -652,6 +699,8 @@ pub fn build_router(state: Shared, secure: bool) -> Router {
         )
         .route("/api/cameras/{id}/snapshot.jpg", get(camera_snapshot))
         .route("/api/qr.svg", get(qr_svg))
+        .route("/api/certs/ca.crt", get(cert_ca_download))
+        .route("/api/certs/trust", post(cert_trust_pc))
         .route("/c/{file}", get(mjpeg_stream))
         .route("/ws", get(ws_handler))
         .layer(DefaultBodyLimit::max(128 * 1024))

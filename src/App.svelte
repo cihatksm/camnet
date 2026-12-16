@@ -4,6 +4,9 @@
   import Home from './routes/Home.svelte';
   import Share from './routes/Share.svelte';
   import Watch from './routes/Watch.svelte';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { Card, CardContent } from '$lib/components/ui/card/index.js';
+  import { Video } from '@lucide/svelte';
 
   $effect(() => installRouter());
   $effect(() => initTheme());
@@ -22,31 +25,18 @@
 {:else if parsed.name === 'home'}
   <Home />
 {:else}
-  <div class="notfound">
-    <div class="card card-pad">
-      <h1>Page not found</h1>
-      <p class="muted">The path you are looking for does not exist.</p>
-      <a class="btn btn-primary" href="/" data-link>Back to home</a>
-    </div>
+  <div class="grid min-h-screen place-items-center p-6">
+    <Card class="w-full max-w-sm">
+      <CardContent class="items-center gap-4 px-6 py-8 text-center">
+        <div class="flex size-12 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+          <Video class="size-6" />
+        </div>
+        <div class="space-y-1">
+          <h1 class="text-lg font-semibold">Page not found</h1>
+          <p class="text-sm text-muted-foreground">The path you are looking for does not exist.</p>
+        </div>
+        <Button href="/" data-link>Back to home</Button>
+      </CardContent>
+    </Card>
   </div>
 {/if}
-
-<style>
-  .notfound {
-    min-height: 100vh;
-    display: grid;
-    place-items: center;
-    padding: 24px;
-  }
-  .card {
-    max-width: 420px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    text-align: center;
-    align-items: center;
-  }
-  h1 {
-    font-size: 22px;
-  }
-</style>

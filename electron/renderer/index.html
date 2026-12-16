@@ -27,57 +27,60 @@
         color-scheme: light;
 
         --bg: #ffffff;
-        --bg-soft: #f6f8fa;
+        --bg-soft: #f8fafc;
         --panel: #ffffff;
-        --line: #d0d7de;
-        --line-soft: #eaeef2;
-        --text: #1f2328;
-        --muted: #656d76;
-        --dim: #57606a;
-        --accent: #3ddc97;
-        --accent-ink: #06281a;
-        --accent-soft: rgba(61, 220, 151, 0.18);
-        --accent-line: rgba(61, 220, 151, 0.45);
-        --accent-line-strong: rgba(61, 220, 151, 0.7);
-        --danger: #cf222e;
-        --danger-bg: rgba(207, 34, 46, 0.06);
-        --danger-line: rgba(207, 34, 46, 0.4);
-        --ok-text: #1a7f4e;
-        --ok-bg: rgba(61, 220, 151, 0.18);
-        --warn-text: #9a6700;
-        --warn-bg: rgba(154, 103, 0, 0.12);
-        --hover: #f0f2f5;
-        --switch-knob: #8b949e;
-        --logo-lens: #0b1017;
-        --shadow: 0 1px 0 rgba(27, 31, 36, 0.04), 0 8px 24px rgba(140, 149, 159, 0.25);
+        --line: #e2e8f0;
+        --line-soft: #f1f5f9;
+        --text: #0f172a;
+        --muted: #64748b;
+        --dim: #64748b;
+        --accent: #1d4ed8;
+        --accent-2: #3b82f6;
+        --accent-ink: #ffffff;
+        --accent-soft: rgba(29, 78, 216, 0.1);
+        --accent-line: rgba(29, 78, 216, 0.32);
+        --accent-line-strong: #1d4ed8;
+        --danger: #dc2626;
+        --danger-bg: rgba(220, 38, 38, 0.06);
+        --danger-line: rgba(220, 38, 38, 0.32);
+        --ok-text: #15803d;
+        --ok-bg: #dcfce7;
+        --warn-text: #b45309;
+        --warn-bg: #fef3c7;
+        --hover: #f1f5f9;
+        --switch-knob: #94a3b8;
+        --logo-lens: #ffffff;
+        --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.06);
       }
 
       :root[data-theme='dark'] {
         color-scheme: dark;
 
-        --bg: #0b1017;
-        --bg-soft: #0f161e;
-        --panel: #111a23;
-        --line: #26313e;
-        --line-soft: #1c2632;
-        --text: #e6edf5;
-        --muted: #9aa8b8;
-        --dim: #7e8c9d;
-        --accent-ink: #042417;
-        --accent-soft: rgba(61, 220, 151, 0.16);
-        --accent-line: rgba(61, 220, 151, 0.38);
-        --accent-line-strong: rgba(61, 220, 151, 0.55);
-        --danger: #ff7b72;
-        --danger-bg: rgba(255, 123, 114, 0.1);
-        --danger-line: rgba(255, 123, 114, 0.32);
+        --bg: #09090b;
+        --bg-soft: #111114;
+        --panel: #111114;
+        --line: #27272a;
+        --line-soft: #1c1c21;
+        --text: #fafafa;
+        --muted: #a1a1aa;
+        --dim: #8b8b94;
+        --accent: #3b82f6;
+        --accent-2: #60a5fa;
+        --accent-ink: #ffffff;
+        --accent-soft: rgba(59, 130, 246, 0.16);
+        --accent-line: rgba(59, 130, 246, 0.38);
+        --accent-line-strong: #3b82f6;
+        --danger: #f87171;
+        --danger-bg: rgba(248, 113, 113, 0.1);
+        --danger-line: rgba(248, 113, 113, 0.32);
         --ok-text: #4ade80;
-        --ok-bg: rgba(61, 220, 151, 0.14);
-        --warn-text: #e3b341;
-        --warn-bg: rgba(227, 179, 65, 0.12);
-        --hover: #1a2532;
-        --switch-knob: #7c8ba0;
-        --logo-lens: #0b1017;
-        --shadow: 0 1px 0 rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.45);
+        --ok-bg: rgba(74, 222, 128, 0.14);
+        --warn-text: #fbbf24;
+        --warn-bg: rgba(251, 191, 36, 0.12);
+        --hover: #1c1c21;
+        --switch-knob: #71717a;
+        --logo-lens: #09090b;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px rgba(0, 0, 0, 0.35);
       }
       * {
         box-sizing: border-box;
@@ -113,8 +116,8 @@
         border-radius: 12px;
         display: grid;
         place-items: center;
-        background: linear-gradient(150deg, rgba(61, 220, 151, 0.22), rgba(56, 189, 248, 0.16));
-        border: 1px solid rgba(61, 220, 151, 0.45);
+        background: linear-gradient(150deg, rgba(59, 130, 246, 0.22), rgba(37, 99, 235, 0.12));
+        border: 1px solid rgba(59, 130, 246, 0.4);
       }
       h1 {
         margin: 0;
@@ -159,7 +162,7 @@
         height: 8px;
         border-radius: 50%;
         background: var(--accent);
-        box-shadow: 0 0 0 0 rgba(61, 220, 151, 0.5);
+        box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.5);
         animation: pulse 2s ease-out infinite;
       }
       .dot.err {
@@ -168,13 +171,13 @@
       }
       @keyframes pulse {
         0% {
-          box-shadow: 0 0 0 0 rgba(61, 220, 151, 0.5);
+          box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.5);
         }
         70% {
-          box-shadow: 0 0 0 7px rgba(61, 220, 151, 0);
+          box-shadow: 0 0 0 7px rgba(59, 130, 246, 0);
         }
         100% {
-          box-shadow: 0 0 0 0 rgba(61, 220, 151, 0);
+          box-shadow: 0 0 0 0 rgba(59, 130, 246, 0);
         }
       }
       .tabs {
@@ -760,7 +763,7 @@
         </div>
 
         <div class="hint">
-          Runs as administrator and keeps the firewall ports open on all network profiles.<br />
+          Runs as a normal user. Firewall and Windows camera changes ask for permission only when needed.<br />
           Scan the QR code with a phone to share its camera.
         </div>
       </section>
