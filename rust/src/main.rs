@@ -38,6 +38,19 @@ async fn shutdown_signal() {
 
 #[tokio::main]
 async fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|arg| arg == "--register-vcam") {
+        let root = resolve_root_dir();
+        let mut vcam = vcam::VcamState::new();
+        match vcam.register_com(&root).await {
+            Ok(_) => std::process::exit(0),
+            Err(err) => {
+                eprintln!("[vcam] {}", err);
+                std::process::exit(1);
+            }
+        }
+    }
+
     let root_dir = resolve_root_dir();
     let data_dir = resolve_data_dir(&root_dir);
     let version = env!("CARGO_PKG_VERSION").to_string();
@@ -78,13 +91,9 @@ async fn main() {
         });
     }
 
-    {
-        let mut vcam = state.vcam.lock().await;
-        match vcam.register_com(&root_dir).await {
-            Ok(_) => println!("[vcam] COM component registered"),
-            Err(err) => eprintln!("[vcam] COM registration skipped: {}", err),
-        }
-    }
+    // Note: the Windows virtual camera is registered on demand (only if the
+    // user uses that feature), not at every startup. This keeps startup fast
+    // and means the app does not need administrator rights to launch.
 
     let bind_ip: std::net::IpAddr = state
         .config

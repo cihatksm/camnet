@@ -194,7 +194,7 @@ async fn vcam_status(State(state): State<Shared>) -> Response {
 
 async fn vcam_register(State(state): State<Shared>) -> Response {
     let mut vcam = state.vcam.lock().await;
-    match vcam.register_com(&state.root_dir).await {
+    match vcam.ensure_registered(&state.root_dir).await {
         Ok(status) => {
             let mut obj = json!({ "ok": true });
             if let (Some(map), Some(st_map)) = (obj.as_object_mut(), status.as_object()) {

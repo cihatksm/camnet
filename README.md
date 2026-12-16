@@ -91,8 +91,8 @@ This produces **`release/CamNet.exe`** (portable, no Node.js required on the tar
 
 What it does:
 
-- **Requires administrator privileges.** The executable is marked to request elevation, so Windows shows a UAC prompt on launch. If it was somehow started normally, it relaunches itself elevated; if you decline the UAC prompt, it shows a clear error and exits. This is needed to open the firewall.
-- **Automatically allows TCP 3000 and 3443 on all network profiles** at startup (`Set-NetFirewallRule -Profile Any`, creating the rule if missing). This fixes the common case where Windows marks the LAN as “Public” and blocks inbound traffic.
+- **Starts as a normal user — no UAC prompt on launch.** The window appears immediately while the Rust server starts in the background, so startup is fast.
+- **Firewall on demand:** the Settings &amp; Permissions tab can add or update the TCP 3000/3443 rule on all network profiles; Windows asks for administrator permission only for that change (the rule persists afterwards). The standalone `allow-firewall.bat` is still available as a one-time fix.
 - Starts the HTTP + HTTPS server automatically.
 - Opens a small control panel with the addresses, copy buttons, a **QR code** for phones, the camera count, a **Cameras** tab for deleting cameras, a **Settings &amp; Permissions** tab for firewall rule management, and **Open in browser** / **Quit**.
 - **Windows Virtual Camera — no OBS**: registers and starts a system-wide camera. It appears in Windows Camera, Teams, Zoom, Discord, browsers and **Settings → Bluetooth &amp; devices → Cameras**; Device Manager lists virtual cameras under **Software devices**.
@@ -137,7 +137,7 @@ Windows apps now list **CamNet Virtual Camera (Windows Virtual Camera)**:
 
 Notes:
 
-- A **one-time administrator registration** is required (CamNet already runs elevated). If it fails, press **Register** in the desktop app.
+- A **one-time administrator registration** is required; Windows asks for permission only when you press **Register** (or **Start** before registering). The app itself keeps running as a normal user.
 - The camera exists while CamNet is running and the virtual camera is started. Stopping it removes the device.
 - The camera source reads the MJPEG fallback from `http://127.0.0.1:<httpPort>/c/<camera-id>.mjpeg`, so it works even when the phone uses WebRTC for OBS.
 - Windows 11 build 22000+ is required for this feature.
@@ -250,7 +250,7 @@ Use the HTTPS address (`https://<ip>:3443`) and accept the certificate warning.
 **CamNet Virtual Camera is not listed in an app**
 - Start it from the desktop app: **Windows Virtual Camera — no OBS** → select a camera → **Start**.
 - Check **Settings → Bluetooth &amp; devices → Cameras**. Device Manager shows virtual cameras under **Software devices**, not under **Cameras**.
-- The camera is registered once with administrator rights. If registration failed, press **Register** (or run CamNet as administrator).
+- The camera is registered once with administrator rights (Windows asks for permission only when you press **Register**).
 - The phone must be sharing a camera; until then the virtual camera shows a waiting screen.
 - Windows 11 build 22000+ is required for the Media Foundation virtual camera API.
 

@@ -1,6 +1,6 @@
 {
   "name": "camnet",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "description": "Local network camera sharing and OBS streaming server",
   "author": "cihatksm",
@@ -65,7 +65,7 @@
     ],
     "win": {
       "icon": "public/icons/icon-512.png",
-      "requestedExecutionLevel": "requireAdministrator",
+      "requestedExecutionLevel": "asInvoker",
       "target": [
         {
           "target": "portable",

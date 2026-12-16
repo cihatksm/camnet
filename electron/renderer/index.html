@@ -614,7 +614,7 @@
         <h1>CamNet</h1>
         <div class="status">
           <span id="status-dot" class="dot"></span>
-          <span id="status-text">Server running</span>
+          <span id="status-text">Starting server…</span>
         </div>
       </div>
       <button
@@ -1402,14 +1402,14 @@
       }
 
       $('fw-remove').addEventListener('click', async () => {
-        await window.camnet.removeFirewallRule();
-        toast('Firewall rule removed');
+        const ok = await window.camnet.removeFirewallRule();
+        toast(ok ? 'Firewall rule removed' : 'Firewall change was cancelled or failed');
         loadPermissions();
       });
 
       $('fw-add').addEventListener('click', async () => {
-        await window.camnet.addFirewallRule();
-        toast('Firewall rule added');
+        const ok = await window.camnet.addFirewallRule();
+        toast(ok ? 'Firewall rule added' : 'Firewall change was cancelled or failed');
         loadPermissions();
       });
 
@@ -1420,6 +1420,8 @@
           return;
         }
         apiBase = info.localUrl;
+        $('status-text').textContent = 'Server running';
+        $('status-dot').classList.remove('err');
         $('local').textContent = info.localUrl;
         $('http').textContent = info.httpUrl;
         $('https').textContent = info.httpsUrl || 'disabled';

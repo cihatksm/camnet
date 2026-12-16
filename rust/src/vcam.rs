@@ -107,6 +107,48 @@ fn copy_if_changed(source: &Path, target: &Path) -> Result<(), String> {
     }
 }
 
+fn ps_quote(value: &str) -> String {
+    value.replace('\'', "''")
+}
+
+/// Runs `camnet-server.exe --register-vcam` elevated through UAC. Only this
+/// small helper needs administrator rights; the app itself stays non-elevated.
+fn run_self_elevated(root_dir: &Path) -> Result<(), String> {
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("Could not locate the CamNet server binary: {}", e))?;
+    let exe_s = ps_quote(&exe.to_string_lossy());
+    let root_s = ps_quote(&root_dir.to_string_lossy());
+    let script = format!(
+        "$ErrorActionPreference='Stop'; try {{ $p = Start-Process -FilePath '{}' -ArgumentList '--register-vcam' -WorkingDirectory '{}' -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode }} catch {{ exit 1223 }}",
+        exe_s, root_s
+    );
+    let status = command("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &script,
+        ])
+        .env("CAMNET_ROOT_DIR", root_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|e| format!("Could not request administrator permission: {}", e))?;
+    if status.success() {
+        Ok(())
+    } else if status.code() == Some(1223) {
+        Err("Administrator permission was cancelled.".into())
+    } else {
+        Err(format!(
+            "Windows camera registration failed (elevation exit {}).",
+            status.code().unwrap_or(-1)
+        ))
+    }
+}
+
 fn read_start_error(paths: &VcamPaths) -> String {
     fs::read_to_string(&paths.error_log)
         .map(|s| {
@@ -133,6 +175,17 @@ impl VcamState {
             return;
         }
         self.acl_applied = true;
+
+        // Runtime files must exist before we grant write access to them, so a
+        // normal (non-admin) server process can update the camera URL and logs
+        // without ever getting write access to the native DLL/EXE.
+        if !paths.url_file.exists() {
+            let _ = fs::write(&paths.url_file, "");
+        }
+        if !paths.error_log.exists() {
+            let _ = fs::write(&paths.error_log, "");
+        }
+
         let dir = paths.public_dir.to_string_lossy().to_string();
         let _ = command("icacls.exe")
             .args([
@@ -147,6 +200,18 @@ impl VcamState {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
+
+        // BUILTIN\Users may modify only the runtime files, never the drivers.
+        for file in [&paths.url_file, &paths.error_log] {
+            if let Some(path) = file.to_str() {
+                let _ = command("icacls.exe")
+                    .args([path, "/grant", "*S-1-5-32-545:M", "/C", "/Q"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            }
+        }
     }
 
     fn prepare_files(&mut self, paths: &VcamPaths) -> Result<(), String> {
@@ -296,6 +361,27 @@ impl VcamState {
         Ok(self.status_inner(&paths))
     }
 
+    /// Registers the Windows camera on demand. When CamNet is running as a
+    /// normal user, only this helper process is elevated via UAC.
+    pub async fn ensure_registered(&mut self, root_dir: &Path) -> Result<Value, String> {
+        let paths = VcamPaths::new(root_dir);
+        if self.is_com_registered(&paths, true) {
+            return Ok(self.status_inner(&paths));
+        }
+        if crate::util::is_admin() {
+            return self.register_com(root_dir).await;
+        }
+
+        run_self_elevated(root_dir)?;
+        self.registration_cache = None;
+        if self.is_com_registered(&paths, true) {
+            self.last_error.clear();
+            Ok(self.status_inner(&paths))
+        } else {
+            Err("Windows camera registration failed. Please try again.".into())
+        }
+    }
+
     async fn stop_inner(&mut self, paths: &VcamPaths) -> Value {
         let child = self.driver.take();
         self.current_camera_id = None;
@@ -320,7 +406,7 @@ impl VcamState {
             }
         }
 
-        let _ = fs::remove_file(&paths.url_file);
+        let _ = fs::write(&paths.url_file, "");
         json!({ "stopped": true })
     }
 
@@ -339,21 +425,30 @@ impl VcamState {
             return Err("Select a camera first.".into());
         }
         let paths = VcamPaths::new(root_dir);
-        self.prepare_files(&paths)?;
         if !self.is_com_registered(&paths, true) {
-            if let Err(err) = self.register_com(root_dir).await {
+            if let Err(err) = self.ensure_registered(root_dir).await {
                 return Err(format!("Windows camera is not registered. {}", err));
             }
         }
+        self.prepare_files(&paths)?;
 
         self.stop_inner(&paths).await;
 
         self.last_error.clear();
-        let _ = fs::remove_file(&paths.error_log);
+        let _ = fs::write(&paths.error_log, "");
 
         let url = format!("{}/c/{}.mjpeg", base_url, camera_id);
-        fs::write(&paths.url_file, &url)
-            .map_err(|e| format!("Could not write the virtual camera URL: {}", e))?;
+        if let Err(err) = fs::write(&paths.url_file, &url) {
+            if err.kind() == std::io::ErrorKind::PermissionDenied && !crate::util::is_admin() {
+                // Existing installs registered by an older version need the
+                // runtime-file permissions refreshed once via UAC.
+                run_self_elevated(root_dir)?;
+                fs::write(&paths.url_file, &url)
+                    .map_err(|e| format!("Could not write the virtual camera URL: {}", e))?;
+            } else {
+                return Err(format!("Could not write the virtual camera URL: {}", err));
+            }
+        }
 
         let mut cmd = Command::new(&paths.public_exe);
         cmd.current_dir(&paths.public_dir)

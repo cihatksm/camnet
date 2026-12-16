@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, ipcMain, dialog, nativeTheme } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, nativeTheme } = require('electron');
 const { execFile, execFileSync, spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -11,71 +11,12 @@ let adminToken = null;
 let win = null;
 let quitting = false;
 let pollTimer = null;
+let startupError = null;
+let resolveServerReady = null;
+const serverReady = new Promise((resolve) => {
+  resolveServerReady = resolve;
+});
 const onlineState = new Map();
-
-function psQuote(value) {
-  return String(value).replace(/'/g, "''");
-}
-
-function isAdmin() {
-  try {
-    const output = execFileSync(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        '([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)'
-      ],
-      { encoding: 'utf8', windowsHide: true, timeout: 15000 }
-    );
-    return output.trim().toLowerCase() === 'true';
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The app must run as administrator: it needs to open the firewall ports so
- * phones on the LAN can reach it. If it was started normally, relaunch the
- * same executable elevated via UAC and exit this instance.
- */
-function relaunchElevated() {
-  const packaged = app.isPackaged;
-  const target = packaged
-    ? process.env.PORTABLE_EXECUTABLE_FILE || process.execPath
-    : process.execPath;
-  const args = packaged ? [] : process.argv.slice(1);
-
-  const argList = args.length
-    ? ` -ArgumentList @(${args.map((arg) => `'${psQuote(arg)}'`).join(',')})`
-    : '';
-  const script =
-    `Start-Process -FilePath '${psQuote(target)}'` +
-    ` -WorkingDirectory '${psQuote(process.cwd())}'` +
-    argList +
-    ' -Verb RunAs';
-
-  const encoded = Buffer.from(script, 'utf16le').toString('base64');
-  try {
-    execFileSync(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
-      { windowsHide: true, timeout: 120000 }
-    );
-    process.exit(0);
-  } catch {
-    dialog.showErrorBox(
-      'CamNet — administrator privileges required',
-      'CamNet needs administrator privileges to open the firewall ports so phones on your network can reach it.\n\nPlease run the app again and choose "Yes" when Windows asks for permission.'
-    );
-    process.exit(1);
-  }
-}
-
-if (!isAdmin()) {
-  relaunchElevated();
-}
 
 function dataDir() {
   if (process.env.CAMNET_DATA_DIR) return process.env.CAMNET_DATA_DIR;
@@ -216,7 +157,7 @@ async function startBackend() {
     } catch {
       /* keep waiting */
     }
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error('CamNet server did not respond in time.');
 }
@@ -250,31 +191,48 @@ async function stopBackend() {
   }
 }
 
-/**
- * Ensures the Windows Firewall rule allows the configured ports on every
- * network profile (Domain, Private and Public). Runs elevated, so no UAC.
- */
-function applyFirewall(ports) {
-  if (!ports) return;
-  const script =
+// ----------------------------------------------------------------- firewall
+// The app runs as a normal user. Firewall changes are made by a hidden,
+// elevated PowerShell helper only when the user adds/removes the rule.
+
+function encodePowerShell(script) {
+  return Buffer.from(script, 'utf16le').toString('base64');
+}
+
+function runElevatedPowerShell(innerScript) {
+  const encoded = encodePowerShell(innerScript);
+  const outer =
+    "$ErrorActionPreference='Stop'; try { " +
+    `$p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand','${encoded}') -Verb RunAs -Wait -PassThru -WindowStyle Hidden; ` +
+    'exit $p.ExitCode } catch { exit 1223 }';
+  return new Promise((resolve, reject) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', outer],
+      { windowsHide: true, timeout: 120000 },
+      (err) => {
+        if (err) reject(err);
+        else resolve();
+      }
+    );
+  });
+}
+
+function addFirewallRuleScript(ports) {
+  return (
+    "$ErrorActionPreference='SilentlyContinue'; " +
     "$name='CamNet'; " +
     "$rule=Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue; " +
     'if($rule){ ' +
     'Set-NetFirewallRule -DisplayName $name -Profile Any -Enabled True -Action Allow -ErrorAction SilentlyContinue ' +
     '} else { ' +
     `New-NetFirewallRule -DisplayName $name -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${ports} -Profile Any -ErrorAction SilentlyContinue | Out-Null ` +
-    '}';
-
-  execFile(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
-    { windowsHide: true, timeout: 20000 },
-    (err) => {
-      if (err) console.error('[firewall] could not apply rule:', err.message);
-      else console.log('[firewall] CamNet is allowed on all network profiles');
-    }
+    '}'
   );
 }
+
+const REMOVE_FIREWALL_SCRIPT =
+  "Remove-NetFirewallRule -DisplayName 'CamNet' -ErrorAction SilentlyContinue";
 
 /**
  * Checks whether the Windows Firewall rule for CamNet currently exists and is enabled.
@@ -294,24 +252,6 @@ function checkFirewallRule() {
   } catch {
     return { Exists: false };
   }
-}
-
-/**
- * Removes the Windows Firewall rule for CamNet.
- */
-function removeFirewallRule() {
-  const script = "Remove-NetFirewallRule -DisplayName 'CamNet' -ErrorAction SilentlyContinue";
-  return new Promise((resolve, reject) => {
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
-      { windowsHide: true, timeout: 20000 },
-      (err) => {
-        if (err) reject(err);
-        else resolve();
-      }
-    );
-  });
 }
 
 function currentPorts() {
@@ -349,7 +289,10 @@ function createWindow() {
   return win;
 }
 
-ipcMain.handle('get-info', () => serverInfo);
+ipcMain.handle('get-info', async () => {
+  await serverReady;
+  return serverInfo;
+});
 
 ipcMain.handle('get-permissions', () => {
   if (!serverInfo) return null;
@@ -406,14 +349,25 @@ ipcMain.handle('delete-camera', async (_event, cameraId) => {
 });
 
 ipcMain.handle('remove-firewall-rule', async () => {
-  await removeFirewallRule();
-  return true;
+  try {
+    await runElevatedPowerShell(REMOVE_FIREWALL_SCRIPT);
+    return true;
+  } catch (err) {
+    console.error('[firewall] could not remove rule:', err.message);
+    return false;
+  }
 });
 
-ipcMain.handle('add-firewall-rule', () => {
+ipcMain.handle('add-firewall-rule', async () => {
   if (!serverInfo) return false;
-  applyFirewall(currentPorts());
-  return true;
+  try {
+    await runElevatedPowerShell(addFirewallRuleScript(currentPorts()));
+    console.log('[firewall] CamNet is allowed on all network profiles');
+    return true;
+  } catch (err) {
+    console.error('[firewall] could not apply rule:', err.message);
+    return false;
+  }
 });
 
 ipcMain.handle('get-data-dir', () => dataDir());
@@ -446,25 +400,21 @@ nativeTheme.on('updated', () => {
 
 ipcMain.on('quit', () => app.quit());
 
-app.whenReady().then(async () => {
-  let startError = null;
-  try {
-    await startBackend();
-  } catch (err) {
-    startError = err;
-    console.error('Failed to start the server:', err);
-  }
-
-  if (serverInfo) {
-    applyFirewall(currentPorts());
-  }
-
+app.whenReady().then(() => {
+  // Show the window immediately; the Rust server starts in parallel and the
+  // renderer waits for /api/info through the get-info IPC handler.
   const mainWin = createWindow();
   mainWin.webContents.on('did-finish-load', () => {
-    if (startError) {
-      mainWin.webContents.send('start-error', startError.message || String(startError));
-    }
+    if (startupError) mainWin.webContents.send('start-error', startupError);
   });
+
+  startBackend()
+    .catch((err) => {
+      startupError = err.message || String(err);
+      console.error('Failed to start the server:', err);
+      if (!mainWin.isDestroyed()) mainWin.webContents.send('start-error', startupError);
+    })
+    .finally(() => resolveServerReady());
 });
 
 app.on('window-all-closed', () => {
