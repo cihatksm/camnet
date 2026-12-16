@@ -61,6 +61,8 @@ writeFileSync(
     '',
     'The server starts on http://localhost:3000 and opens the dashboard in your',
     'default browser (set CAMNET_OPEN_BROWSER=0 or pass --no-open to disable).',
+    'On Windows the app starts quietly in the system tray; click the tray icon',
+    'to open the dashboard and right-click it to quit.',
     'HTTPS for phones runs on port 3443 using a local CamNet CA certificate.',
     'You can download/trust the CA from the dashboard Network access card.',
     '',

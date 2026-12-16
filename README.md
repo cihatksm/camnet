@@ -101,8 +101,8 @@ This produces:
 
 What the app does:
 
-- **Starts as a normal user — no UAC prompt on launch.** `CamNet.exe` starts the Rust server and opens `http://localhost:3000` in your default browser. Use `--no-open` to skip opening the browser. Release builds use the Windows GUI subsystem, so no console window appears on double-click.
-- **Single instance:** launching again while already running shows a native warning dialog and leaves the first instance untouched.
+- **Starts in the system tray as a normal user — no UAC prompt on launch.** No browser window pops up unexpectedly: a CamNet tray icon appears with a notification. **Left-click** the icon to open the dashboard in your browser, **right-click** it for `Open CamNet dashboard`, `Open mobile page` and `Quit CamNet`. Use `--open` to open the browser immediately, or `--no-open` to only run the server. Release builds use the Windows GUI subsystem, so no console window appears on double-click.
+- **Single instance:** launching again while already running shows a native warning dialog and leaves the first instance untouched; use the tray icon to open the dashboard or quit.
 - **In-app update (Windows):** when a newer GitHub release is available, the dashboard shows **Install update**. CamNet downloads `CamNet-Setup-*.exe` to a temp folder, verifies its SHA-256 digest, runs it silently (`/S`), shuts the old server down and the new version starts automatically. On Linux/Android, download the matching release asset from the release page.
 - **Firewall on demand:** the dashboard's **Network access → Windows Firewall** card shows the current rule and can add/repair or remove TCP 3000/3443 on all network profiles; Windows asks for administrator permission only for that change. The standalone `allow-firewall.bat` is still available as a one-time fix.
 - Starts the HTTP + HTTPS server automatically.

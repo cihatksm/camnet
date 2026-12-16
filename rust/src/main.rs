@@ -9,6 +9,7 @@ mod signaling;
 mod single_instance;
 mod state;
 mod store;
+mod tray;
 mod update;
 mod util;
 mod vcam;
@@ -112,7 +113,7 @@ async fn main() {
         Ok(None) => {
             single_instance::show_warning(
                 "CamNet is already running",
-                "CamNet is already running.\n\nUse the dashboard that is already open in your browser. This second window will close.",
+                "CamNet is already running.\n\nUse the CamNet icon in the system tray (bottom-right corner of the taskbar) to open the dashboard or quit.",
             );
             std::process::exit(0);
         }
@@ -329,13 +330,41 @@ async fn main() {
         camera_count,
         data_dir.display()
     );
+    if cfg!(windows) {
+        println!("  Tray icon          : Click the CamNet tray icon to open the dashboard (right-click to quit)");
+    }
     println!("  Press Ctrl+C to stop\n");
 
-    let no_open = args.iter().any(|arg| arg == "--no-open")
-        || std::env::var("CAMNET_OPEN_BROWSER")
-            .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))
-            .unwrap_or(false);
-    if !no_open {
+    // System tray icon (Windows): open dashboard, open mobile page, quit.
+    let mut tray_handle = None;
+    if cfg!(windows)
+        && !std::env::var("CAMNET_NO_TRAY")
+            .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+            .unwrap_or(false)
+    {
+        let icon_path = [
+            root_dir.join("icon.ico"),
+            root_dir.join("public").join("icons").join("icon.ico"),
+        ]
+        .into_iter()
+        .find(|path| path.exists());
+        let dashboard_url = format!("http://localhost:{}", state.config.http_port);
+        let mobile_url = format!("{}/mobile", dashboard_url);
+        match tray::spawn(icon_path, dashboard_url, mobile_url, state.shutdown.clone()) {
+            Ok(handle) => tray_handle = Some(handle),
+            Err(err) => eprintln!("[tray] {}", err),
+        }
+    }
+
+    let open_setting = std::env::var("CAMNET_OPEN_BROWSER")
+        .ok()
+        .map(|v| v.trim().to_ascii_lowercase());
+    let explicit_open = args.iter().any(|arg| arg == "--open")
+        || matches!(open_setting.as_deref(), Some("1" | "true" | "yes" | "on"));
+    let explicit_no_open = args.iter().any(|arg| arg == "--no-open")
+        || matches!(open_setting.as_deref(), Some("0" | "false" | "no" | "off"));
+    let should_open = explicit_open || (!explicit_no_open && !cfg!(windows));
+    if should_open {
         open_browser(&format!("http://localhost:{}", state.config.http_port));
     }
 
@@ -363,6 +392,9 @@ async fn main() {
     {
         let store = state.store.lock().unwrap();
         store.save();
+    }
+    if let Some(mut tray) = tray_handle {
+        tray::close(&mut tray);
     }
     std::process::exit(0);
 }

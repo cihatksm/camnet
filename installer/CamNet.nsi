@@ -47,7 +47,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "MIT License"
 !define MUI_ICON "${ICON_FILE}"
 !define MUI_UNICON "${ICON_FILE}"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
-!define MUI_FINISHPAGE_RUN_TEXT "Launch CamNet"
+!define MUI_FINISHPAGE_RUN_TEXT "Launch CamNet (starts in the system tray)"
 !define MUI_FINISHPAGE_LINK "Project page on GitHub"
 !define MUI_FINISHPAGE_LINK_LOCATION "https://github.com/cihatksm/camnet"
 
