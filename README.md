@@ -27,13 +27,15 @@ CamNet runs a small local server. Any device on the same network opens the web a
 - **No database** — camera data lives in `~/.camnet/cameras.json`.
 - **Nothing is recorded**; the image is only transmitted live.
 - Automatic reconnect when the connection drops.
+- **Update check** against GitHub Releases at startup and from the app (desktop Settings panel and web home footer), with a direct link to the release and installer.
 
 ---
 
 ## Requirements
 
-- **Node.js** `^20.19.0` or `>=22.12.0` (development and building only).
-- **Windows 10/11** to build the portable `.exe` (the web server itself is cross-platform).
+- **Rust** (stable toolchain, MSVC on Windows) to build and run the server.
+- **Node.js** `^20.19.0` or `>=22.12.0` only for the UI build and desktop tooling.
+- **Windows 10/11** to build the portable `.exe` (the Rust server itself is cross-platform).
 - **Windows 11** (build 22000+) for the built-in **Windows camera without OBS** (Media Foundation virtual camera).
 - A modern browser on the devices (Chrome, Edge, Safari, Firefox).
 
@@ -44,7 +46,13 @@ CamNet runs a small local server. Any device on the same network opens the web a
 ```bash
 npm install
 npm run build
-npm start
+npm start          # builds and runs the Rust server
+```
+
+Or run the server directly:
+
+```bash
+cargo run --release --manifest-path rust/Cargo.toml
 ```
 
 The terminal prints the addresses:
@@ -213,7 +221,7 @@ The watch page reconnects automatically. If WebRTC produces no frames within 8 s
 ## Data layout
 
 ```
-server/            Node.js server (API, WebSocket signaling, MJPEG)
+rust/              Rust server (API, WebSocket signaling, MJPEG)
 src/               Svelte UI
 electron/          Desktop app (Electron main process + control panel)
 public/            Static assets (manifest, service worker, icons)
@@ -276,15 +284,16 @@ The HTTPS certificate is generated automatically in `~/.camnet/certs/`. To use y
 ## Development
 
 ```bash
-npm run dev        # backend + Vite dev server together
-npm start          # production server (requires a built dist/)
-npm run build      # build the UI
-npm run icons      # regenerate PWA icons
-npm run smoke      # end-to-end protocol test against a running server
-npm run dist:win   # build the portable Windows desktop app
+npm run dev            # Rust backend + Vite dev server together
+npm start              # production server (cargo run --release)
+npm run build          # build the UI
+npm run build:server   # build the release Rust server binary
+npm run icons          # regenerate PWA icons
+npm run smoke          # end-to-end protocol test against a running server
+npm run dist:win       # build the portable Windows desktop app
 ```
 
-`npm run dev` starts both the API/WebSocket server (ports 3000/3443) and Vite. Use either `npm run dev` or `npm start`, not both at the same time.
+`npm run dev` starts both the Rust API/WebSocket server (ports 3000/3443) and Vite. Use either `npm run dev` or `npm start`, not both at the same time.
 
 ---
 

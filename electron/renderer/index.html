@@ -449,6 +449,71 @@
         color: var(--warn-text);
         background: var(--warn-bg);
       }
+      .update-card-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--text);
+      }
+      .update-card-sub {
+        font-size: 11.5px;
+        color: var(--dim);
+        margin-top: 2px;
+      }
+      .update-app-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 14px;
+      }
+      .update-app-row .label {
+        font-size: 13px;
+      }
+      .update-app-row .label small {
+        display: block;
+        color: var(--dim);
+        font-size: 11px;
+        margin-top: 2px;
+      }
+      .update-box {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--line-soft);
+        background: var(--bg-soft);
+        border-radius: 8px;
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      .update-box.available {
+        border-color: var(--accent-line);
+        background: var(--accent-soft);
+        color: var(--text);
+      }
+      .update-box.error {
+        border-color: var(--danger-line);
+        background: var(--danger-bg);
+        color: var(--danger);
+      }
+      .update-actions {
+        display: flex;
+        gap: 6px;
+      }
+      .update-actions button {
+        font-size: 11px;
+        padding: 4px 8px;
+      }
+      .update-actions button.primary {
+        background: var(--accent);
+        border-color: var(--accent-line-strong);
+        color: var(--accent-ink);
+        font-weight: 650;
+      }
       .cam-item {
         display: flex;
         align-items: center;
@@ -754,6 +819,19 @@
           </div>
         </div>
 
+        <div class="card">
+          <div class="update-card-title">Updates</div>
+          <div class="update-card-sub">Check for a newer version of the application on GitHub.</div>
+          <div class="update-app-row">
+            <div class="label">
+              Application updates
+              <small>Current version: <span id="update-current">—</span></small>
+            </div>
+            <button id="update-check" type="button">Check for updates</button>
+          </div>
+          <div class="update-box" id="update-status">Checking for updates…</div>
+        </div>
+
         <div class="hint">
           Permissions are managed on this device only. Camera keys are stored per device in the browser.
         </div>
@@ -776,6 +854,79 @@
 
       const THEME_KEY = 'camnet-theme';
       const THEMES = ['system', 'light', 'dark'];
+
+      function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;'
+        })[ch]);
+      }
+
+      let updateChecking = false;
+
+      async function checkForUpdates(force = false, silent = false) {
+        if (!apiBase || updateChecking) return;
+        updateChecking = true;
+        const btn = $('update-check');
+        const box = $('update-status');
+        btn.disabled = true;
+        box.className = 'update-box';
+        box.textContent = 'Checking for updates…';
+        try {
+          const res = await fetch(`${apiBase}/api/update/check${force ? '?force=1' : ''}`);
+          const data = await res.json();
+          if (data.currentVersion) $('update-current').textContent = data.currentVersion;
+          if (data.error) {
+            box.className = 'update-box error';
+            const text = document.createElement('span');
+            text.textContent = `Could not check for updates: ${data.error}`;
+            box.replaceChildren(text);
+          } else if (data.updateAvailable) {
+            box.className = 'update-box available';
+            const text = document.createElement('span');
+            text.textContent = `New version v${data.latestVersion} is available (current v${data.currentVersion}).`;
+            const actions = document.createElement('div');
+            actions.className = 'update-actions';
+            if (data.releaseUrl) {
+              const releaseBtn = document.createElement('button');
+              releaseBtn.type = 'button';
+              releaseBtn.className = 'primary';
+              releaseBtn.textContent = 'View release';
+              releaseBtn.addEventListener('click', () => window.camnet.openBrowser(data.releaseUrl));
+              actions.appendChild(releaseBtn);
+            }
+            const exe = (data.assets || []).find((asset) => /\.exe$/i.test(asset.name || ''));
+            if (exe && exe.url) {
+              const dl = document.createElement('button');
+              dl.type = 'button';
+              dl.textContent = 'Download';
+              dl.addEventListener('click', () => window.camnet.openBrowser(exe.url));
+              actions.appendChild(dl);
+            }
+            if (actions.childNodes.length) box.replaceChildren(text, actions);
+            else box.replaceChildren(text);
+            if (silent) toast(`Update available: <b>v${escapeHtml(data.latestVersion)}</b>`);
+          } else {
+            box.className = 'update-box';
+            const text = document.createElement('span');
+            text.textContent = `You are using the latest version (v${data.currentVersion}).`;
+            box.replaceChildren(text);
+          }
+        } catch (err) {
+          box.className = 'update-box error';
+          const text = document.createElement('span');
+          text.textContent = `Could not check for updates: ${err.message || err}`;
+          box.replaceChildren(text);
+        } finally {
+          updateChecking = false;
+          btn.disabled = false;
+        }
+      }
+
+      $('update-check').addEventListener('click', () => checkForUpdates(true));
 
       function preferredTheme() {
         try {
@@ -1274,6 +1425,8 @@
         $('https').textContent = info.httpsUrl || 'disabled';
         const target = info.httpsUrl || info.httpUrl;
         $('qr').src = `${info.localUrl}/api/qr.svg?text=${encodeURIComponent(target)}`;
+        $('update-current').textContent = info.version || '—';
+        checkForUpdates(false, true);
 
         await loadVcamCameras();
         await refreshObs();

@@ -2,15 +2,20 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-// Runs both the backend (API + WebSocket) and the Vite dev server together,
+// Runs both the Rust backend (API + WebSocket) and the Vite dev server together,
 // so `npm run dev` works as a complete app with a single command.
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const serverFile = path.join(here, '..', 'server', 'index.js');
+const rootDir = path.join(here, '..');
+const cargoManifest = path.join(rootDir, 'rust', 'Cargo.toml');
 const viteBin = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url));
 
-const server = spawn(process.execPath, [serverFile], { stdio: 'inherit' });
-const web = spawn(process.execPath, [viteBin], { stdio: 'inherit' });
+const server = spawn('cargo', ['run', '--manifest-path', cargoManifest], {
+  cwd: rootDir,
+  stdio: 'inherit',
+  shell: process.platform === 'win32'
+});
+const web = spawn(process.execPath, [viteBin], { cwd: rootDir, stdio: 'inherit' });
 
 const children = [server, web];
 let shuttingDown = false;

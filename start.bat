@@ -15,7 +15,7 @@ if not exist dist\index.html (
   if errorlevel 1 goto :err
 )
 
-node server/index.js
+cargo run --release --manifest-path rust\Cargo.toml
 pause
 exit /b 0
 

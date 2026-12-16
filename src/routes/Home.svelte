@@ -27,6 +27,29 @@
   let nativeVcamRegistered = $state(false);
   let nativeVcamDevice = $state(false);
 
+  let updateInfo = $state(null);
+  let updateChecking = $state(false);
+
+  async function checkUpdates(force = false) {
+    if (updateChecking) return;
+    updateChecking = true;
+    try {
+      updateInfo = await api(`/api/update/check${force ? '?force=1' : ''}`);
+    } catch (err) {
+      updateInfo = {
+        currentVersion: info?.version ?? '',
+        updateAvailable: false,
+        error: err.message || String(err)
+      };
+    } finally {
+      updateChecking = false;
+    }
+  }
+
+  const updateAsset = $derived(
+    (updateInfo?.assets ?? []).find((asset) => /\.exe$/i.test(asset.name || '')) ?? null
+  );
+
   const httpsHome = $derived(
     info?.httpsPort ? `https://${info.primaryIp}:${info.httpsPort}/` : ''
   );
@@ -215,6 +238,7 @@
       await refreshObs();
       await refreshNativeVcam();
       loading = false;
+      checkUpdates();
     })();
 
     const timer = setInterval(() => {
@@ -418,6 +442,22 @@
     <div class="alert alert-danger">
       <span class="alert-icon">!</span>
       <div>{error}</div>
+    </div>
+  {/if}
+
+  {#if updateInfo?.updateAvailable}
+    <div class="alert alert-info update-banner">
+      <span class="alert-icon">↑</span>
+      <div>
+        <b>New version v{updateInfo.latestVersion} is available.</b>
+        You are using v{updateInfo.currentVersion}.
+        {#if updateInfo.releaseUrl}
+          <a class="update-link" href={updateInfo.releaseUrl} target="_blank" rel="noreferrer">View release</a>
+        {/if}
+        {#if updateAsset?.url}
+          <a class="update-link" href={updateAsset.url} target="_blank" rel="noreferrer">Download</a>
+        {/if}
+      </div>
     </div>
   {/if}
 
@@ -675,6 +715,18 @@
     <span class="dim">·</span>
     <span>Video never leaves your devices; it only travels over your local network.</span>
     <span class="grow"></span>
+    <button class="update-btn" type="button" onclick={() => checkUpdates(true)} disabled={updateChecking}>
+      {updateChecking ? 'Checking updates…' : 'Check for updates'}
+    </button>
+    {#if updateInfo && !updateChecking}
+      {#if updateInfo.error}
+        <span class="dim">Update check failed</span>
+      {:else if updateInfo.updateAvailable}
+        <span class="update-ok">v{updateInfo.latestVersion} available</span>
+      {:else}
+        <span class="dim">Up to date</span>
+      {/if}
+    {/if}
     <a class="dim" href="/api/cameras" target="_blank" rel="noreferrer">API</a>
   </footer>
 </main>
@@ -699,6 +751,37 @@
 {/if}
 
 <style>
+  .update-banner {
+    margin-bottom: 16px;
+  }
+  .update-link {
+    margin-left: 6px;
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .update-link:hover {
+    text-decoration: underline;
+  }
+  .update-btn {
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: var(--dim);
+    font: inherit;
+    cursor: pointer;
+  }
+  .update-btn:hover:not(:disabled) {
+    color: var(--text);
+  }
+  .update-btn:disabled {
+    cursor: default;
+    opacity: 0.7;
+  }
+  .update-ok {
+    color: var(--ok-text, var(--accent));
+    font-weight: 600;
+  }
   .net-pill {
     padding: 5px 10px;
     border-radius: 8px;

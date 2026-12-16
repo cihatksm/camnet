@@ -4,13 +4,15 @@ node_modules/
 # Build output
 dist/
 release/
-release-out/
 out/
 
 # Runtime data (secrets / generated)
 data/cameras.json
 data/certs/
 data/*.tmp
+
+# Rust build output
+rust/target/
 
 # Logs
 *.log
