@@ -16,27 +16,28 @@ CamNet runs a small local server. Any device on the same network opens the web a
 - Per-camera settings: resolution, frame rate, quality, microphone, **rotation** (0°/90°/180°/270°) and preview mirror.
 - **Preview off by default** on phones to save battery.
 - **Battery saver mode** and automatic low-battery suggestion to reduce phone drain.
-- **Portable desktop app** (single `.exe`) with a control panel, QR code, and a **Settings &amp; Permissions** panel for managing the firewall rule and registered cameras.
+- **Mobile app experience (PWA)** — phones and tablets open straight into the dedicated `/mobile` screen and can share their camera with one tap; installable to the home screen.
+- **Portable Windows package** — `CamNet.exe` (Rust server + web UI, no Electron): starts without administrator rights and opens the dashboard in your default browser. QR pairing, firewall rule management and camera controls live in the dashboard.
 - **Windows camera without OBS** — a system-wide Media Foundation virtual camera that appears in Windows Camera, Teams, Zoom, Discord and browsers.
-- **Desktop stream settings** — change resolution, frame rate, quality, rotation, camera side, mirror, microphone and preview from the desktop app; changes are pushed live to the phone while it is streaming.
+- **Stream settings** — change resolution, frame rate, quality, rotation, camera side, mirror, microphone and preview from the dashboard; changes are pushed live to the phone while it is streaming.
 - **Light / dark theme** that follows the system, with a per-device toggle.
 - **Stable camera identity per device** — reopening the app resumes the same camera instead of creating duplicates.
-- **Live notifications** in the desktop app when a device connects or disconnects.
+- **Live status in the browser** — online indicators, viewer counts, preview thumbnails and automatic refresh.
 - **Installable PWA** for phones ("Add to Home Screen").
-- **HTTPS certificate generated automatically** on first run.
-- **No database** — camera data lives in `~/.camnet/cameras.json`.
+- **HTTPS certificate generated automatically** on first run with a local CA.
+- **No database** — camera data lives in `~/.camnet/cameras.json` (or `data/` in a development checkout).
 - **Nothing is recorded**; the image is only transmitted live.
 - Automatic reconnect when the connection drops.
-- **Update check** against GitHub Releases at startup and from the app (desktop Settings panel and web home footer), with a direct link to the release and installer.
-- **Internet connectivity check** at startup (and on retry): a warning banner in the desktop app and web UI explains when the network is unreachable, while local streaming keeps working.
+- **Update check** against GitHub Releases at startup and from the dashboard footer, with a direct link to the release and installer.
+- **Internet connectivity check** at startup (and on retry): a warning banner in the app explains when the network is unreachable, while local streaming keeps working.
 
 ---
 
 ## Requirements
 
 - **Rust** (stable toolchain, MSVC on Windows) to build and run the server.
-- **Node.js** `^20.19.0` or `>=22.12.0` only for the UI build and desktop tooling.
-- **Windows 10/11** to build the portable `.exe` (the Rust server itself is cross-platform).
+- **Node.js** `^20.19.0` or `>=22.12.0` only for building the UI and Windows package.
+- **Windows 10/11** to build the portable package (the Rust server itself is cross-platform).
 - **Windows 11** (build 22000+) for the built-in **Windows camera without OBS** (Media Foundation virtual camera).
 - A modern browser on the devices (Chrome, Edge, Safari, Firefox).
 
@@ -80,43 +81,50 @@ Camera sharing     : https://192.168.x.x:3443
 
 ---
 
-## Desktop app (portable `.exe`)
+## Desktop / portable Windows package
 
-Build a single, double-clickable Windows executable:
+Build a portable Windows folder and zip:
 
 ```bash
 npm run dist:win
 ```
 
-This produces **`release/CamNet.exe`** (portable, no Node.js required on the target machine).
+This produces **`release/CamNet-win64.zip`** (no Node.js or Rust required on the target machine; Rust server runs and opens the dashboard in your default browser — no Electron).
 
 What it does:
 
-- **Starts as a normal user — no UAC prompt on launch.** The window appears immediately while the Rust server starts in the background, so startup is fast.
-- **Firewall on demand:** the Settings &amp; Permissions tab can add or update the TCP 3000/3443 rule on all network profiles; Windows asks for administrator permission only for that change (the rule persists afterwards). The standalone `allow-firewall.bat` is still available as a one-time fix.
+- **Starts as a normal user — no UAC prompt on launch.** `CamNet.exe` starts the Rust server and opens `http://localhost:3000` in your default browser. Use `--no-open` to skip opening the browser.
+- **Firewall on demand:** the dashboard's **Network access → Windows Firewall** card shows the current rule and can add/repair or remove TCP 3000/3443 on all network profiles; Windows asks for administrator permission only for that change. The standalone `allow-firewall.bat` is still available as a one-time fix.
 - Starts the HTTP + HTTPS server automatically.
-- Opens a small control panel with the addresses, copy buttons, a **QR code** for phones, the camera count, a **Cameras** tab for deleting cameras, a **Settings &amp; Permissions** tab for firewall rule management, and **Open in browser** / **Quit**.
+- Dashboard features: addresses, copy buttons, **QR code** for phones, camera management, stream settings, OBS/Windows virtual camera controls, certificate trust, update check and internet status.
 - **Windows Virtual Camera — no OBS**: registers and starts a system-wide camera. It appears in Windows Camera, Teams, Zoom, Discord, browsers and **Settings → Bluetooth &amp; devices → Cameras**; Device Manager lists virtual cameras under **Software devices**.
 - **Stream settings** card: pick a camera and edit resolution, frame rate, quality, rotation, camera side, mirror, microphone and preview. Settings are saved on the server and **applied live** to a phone that is already streaming.
-- Stores cameras, settings and certificates in **`~/.camnet`** (portable: in the user's profile folder, not next to the executable).
-- Copies the virtual camera media source to `C:\ProgramData\CamNet\vcam` so the Windows Frame Server services can load it.
+- Data (cameras, settings, certificates) is stored in **`~/.camnet`**.
+- Copies the virtual camera media source to `C:\ProgramData\CamNet\vcam` on registration.
 
 **First launch notes:**
 
 - Windows SmartScreen may warn because the executable is unsigned: choose **More info → Run anyway**.
-- Make sure ports 3000/3443 are free (stop `npm run dev` / `npm start` before launching the app).
-- If you prefer not to use the desktop app, `allow-firewall.bat` is still available as a standalone firewall fix.
+- Make sure ports 3000/3443 are free (stop `npm run dev` / `npm start` before launching the packaged server).
+- If you prefer not to use the package, `allow-firewall.bat` is still available as a standalone firewall fix.
 
 ---
 
-## PWA (phones)
+## Mobile app (PWA)
 
-The web app can be installed like a native app:
+Phones and tablets get a dedicated mobile screen at **`/mobile`** (QR codes on the dashboard point there automatically, and installed PWAs start on it):
+
+- One large **Share my camera** action reuses this device's existing camera (or creates one) and goes straight to streaming.
+- **Cameras on this network** list with live badges, last-seen info, preview thumbnails, direct **Watch** and **Share** buttons.
+- Same shadcn-svelte design, light/dark theme and offline/internet warnings as the dashboard.
+- When you open the main address on a phone, CamNet redirects automatically to `/mobile` (use `/?desktop=1` to force the desktop dashboard).
+
+Install it like a native app:
 
 - **Android / Chrome:** menu → **Install app** / **Add to Home screen**
 - **iPhone / Safari:** Share → **Add to Home Screen**
 
-It opens full-screen without the browser address bar and loads faster thanks to the service worker. The first visit still requires accepting the self-signed HTTPS certificate.
+It opens full-screen without the browser address bar and loads faster thanks to the service worker. Install the CamNet CA certificate once (see the next section) if you want to avoid the certificate warning permanently.
 
 ---
 
@@ -128,9 +136,10 @@ address with it. The CA stays the same across renewals, so a device that trusts 
 once keeps trusting it after the certificate is renewed (for example when the LAN
 IP changes).
 
-- **This computer:** the desktop app automatically adds the CamNet Local CA to the
-  current Windows user's trusted root store (no administrator rights needed).
-  From the web interface use **Network access → Trust on this PC**.
+- **This computer:** the Rust server automatically adds the CamNet Local CA to the
+  current Windows user's trusted root store on first run (no administrator rights
+  needed; disable with `CAMNET_TRUST_CA=0`). The dashboard also has a
+  **Network access → Trust on this PC** button.
 - **Phones / other devices:** use **Download CA certificate** (also available at
   `/api/certs/ca.crt`) and install it once. On Android: Settings → Security →
   Encryption & credentials → Install a certificate → CA certificate. On iOS:
@@ -148,8 +157,8 @@ IP changes).
 CamNet can register itself as a **system-wide Windows camera** using the Media Foundation virtual camera API. No OBS installation is required.
 
 1. Start sharing a camera from a phone (or create a camera on the computer).
-2. In the desktop app, open **Windows Virtual Camera — no OBS**.
-3. Pick the camera and press **Start**.
+2. In the dashboard, open **Virtual camera outputs → Windows Camera**.
+3. Pick the camera and press **Start Windows camera**.
 
 Windows apps now list **CamNet Virtual Camera (Windows Virtual Camera)**:
 
@@ -157,7 +166,7 @@ Windows apps now list **CamNet Virtual Camera (Windows Virtual Camera)**:
 - Microsoft Teams, Zoom, Discord and browsers
 - **Settings → Bluetooth &amp; devices → Cameras**
 
-> Device Manager shows user-mode virtual cameras under **Software devices**, not under the physical **Cameras** class. This is how Windows exposes Media Foundation virtual cameras; applications still see it as a normal camera. Use the **Device Manager** button in the desktop app to open it.
+> Device Manager shows user-mode virtual cameras under **Software devices**, not under the physical **Cameras** class. This is how Windows exposes Media Foundation virtual cameras; applications still see it as a normal camera. Open Device Manager with `devmgmt.msc` (or the taskbar search).
 
 Notes:
 
@@ -247,14 +256,15 @@ The watch page reconnects automatically. If WebRTC produces no frames within 8 s
 ```
 rust/              Rust server (API, WebSocket signaling, MJPEG)
 src/               Svelte UI (Tailwind CSS v4 + shadcn-svelte components)
-electron/          Desktop app (Electron main process + control panel)
+  routes/Mobile.svelte  Mobile PWA sharing screen (/mobile)
+native/            Windows Media Foundation virtual camera binaries
 public/            Static assets (manifest, service worker, icons)
-~/.camnet/         Data folder (created on first run)
+~/.camnet/         Data folder for packaged builds (data/ in a checkout)
   cameras.json     Registered cameras (id, name, key, settings)
   config.json      Server settings
-  certs/           Auto-generated HTTPS certificate (not committed)
+  certs/           Auto-generated HTTPS certificate & local CA (not committed)
 dist/              Built UI
-release/           Portable desktop build output
+release/           Windows package output (CamNet-win64.zip)
 ```
 
 `~/.camnet/cameras.json`, `~/.camnet/certs/` and build outputs are excluded from git.
@@ -272,7 +282,7 @@ Use the HTTPS address (`https://<ip>:3443`) and accept the certificate warning.
 - Guest networks and AP/client isolation block device-to-device traffic.
 
 **CamNet Virtual Camera is not listed in an app**
-- Start it from the desktop app: **Windows Virtual Camera — no OBS** → select a camera → **Start**.
+- **Start it from the dashboard:** **Windows Camera** card → select a camera → **Start Windows camera**.
 - Check **Settings → Bluetooth &amp; devices → Cameras**. Device Manager shows virtual cameras under **Software devices**, not under **Cameras**.
 - The camera is registered once with administrator rights (Windows asks for permission only when you press **Register**).
 - The phone must be sharing a camera; until then the virtual camera shows a waiting screen.
@@ -314,7 +324,7 @@ npm run build          # build the UI
 npm run build:server   # build the release Rust server binary
 npm run icons          # regenerate PWA icons
 npm run smoke          # end-to-end protocol test against a running server
-npm run dist:win       # build the portable Windows desktop app
+npm run dist:win       # build the portable Windows package (release/CamNet-win64.zip)
 ```
 
 `npm run dev` starts both the Rust API/WebSocket server (ports 3000/3443) and Vite. Use either `npm run dev` or `npm start`, not both at the same time.

@@ -1,4 +1,5 @@
 mod certs;
+mod firewall;
 mod http;
 mod network;
 mod obs;
@@ -30,7 +31,37 @@ fn resolve_data_dir(root: &PathBuf) -> PathBuf {
             return PathBuf::from(dir);
         }
     }
-    root.join("data")
+    // Development checkout: keep data next to the project (same as before).
+    if root.join("rust").join("Cargo.toml").exists() {
+        return root.join("data");
+    }
+    // Packaged release: store user data in the profile folder like the app always did.
+    let home = std::env::var("USERPROFILE")
+        .or_else(|_| std::env::var("HOME"))
+        .unwrap_or_else(|_| root.to_string_lossy().to_string());
+    PathBuf::from(home).join(".camnet")
+}
+
+fn open_browser(url: &str) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .creation_flags(0x0800_0000)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg(url).spawn();
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    }
 }
 
 async fn shutdown_signal() {
@@ -40,6 +71,17 @@ async fn shutdown_signal() {
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if let Some(pos) = args.iter().position(|arg| arg == "--firewall") {
+        let action = args.get(pos + 1).map(|s| s.as_str()).unwrap_or("");
+        let ports = args.get(pos + 2).map(|s| s.as_str()).unwrap_or("");
+        match firewall::run_action(action, ports) {
+            Ok(_) => std::process::exit(0),
+            Err(err) => {
+                eprintln!("[firewall] {}", err);
+                std::process::exit(1);
+            }
+        }
+    }
     if args.iter().any(|arg| arg == "--register-vcam") {
         let root = resolve_root_dir();
         let mut vcam = vcam::VcamState::new();
@@ -158,7 +200,12 @@ async fn main() {
             Ok(cert_bundle) => {
                 let key_pem = cert_bundle.key;
                 let cert_pem = cert_bundle.cert;
-                if std::env::var("CAMNET_TRUST_CA").map(|v| v == "1" || v == "true").unwrap_or(false) {
+                let trust_pref = std::env::var("CAMNET_TRUST_CA").unwrap_or_else(|_| "1".into());
+                let should_trust = !matches!(
+                    trust_pref.trim().to_ascii_lowercase().as_str(),
+                    "0" | "false" | "no" | "off"
+                );
+                if cfg!(windows) && should_trust {
                     match certs::trust_ca_for_user(&data_dir) {
                         Ok(true) => println!("[certs] Local CamNet CA added to the current user's trusted root store"),
                         Ok(false) => {}
@@ -226,7 +273,7 @@ async fn main() {
             "  Camera sharing     : https://{}:{}",
             lan, state.config.https_port
         );
-        println!("  (self-signed certificate: choose \"Advanced > Proceed\" in your browser)");
+        println!("  (local CamNet CA certificate — trust it once on phones if the browser warns)");
     }
     println!();
     println!(
@@ -245,6 +292,14 @@ async fn main() {
         data_dir.display()
     );
     println!("  Press Ctrl+C to stop\n");
+
+    let no_open = args.iter().any(|arg| arg == "--no-open")
+        || std::env::var("CAMNET_OPEN_BROWSER")
+            .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))
+            .unwrap_or(false);
+    if !no_open {
+        open_browser(&format!("http://localhost:{}", state.config.http_port));
+    }
 
     shutdown_signal().await;
     println!("\nShutting down...");

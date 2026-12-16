@@ -91,6 +91,51 @@ async fn health(State(state): State<Shared>) -> Response {
     json_res(StatusCode::OK, json!({ "ok": true, "uptime": uptime }))
 }
 
+fn firewall_ports(config: &crate::store::Config) -> String {
+    let mut ports = vec![config.http_port];
+    if config.https_port > 0 && config.https_port != config.http_port {
+        ports.push(config.https_port);
+    }
+    ports
+        .iter()
+        .map(|p| p.to_string())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+async fn firewall_status(State(_state): State<Shared>) -> Response {
+    let value = tokio::task::spawn_blocking(crate::firewall::status)
+        .await
+        .unwrap_or_else(|_| json!({ "supported": false, "exists": false }));
+    json_res(StatusCode::OK, value)
+}
+
+async fn firewall_change(state: Shared, action: &'static str) -> Response {
+    let ports = firewall_ports(&state.config);
+    let action_owned = action.to_string();
+    let result =
+        tokio::task::spawn_blocking(move || crate::firewall::apply(&action_owned, &ports)).await;
+    let outcome = match result {
+        Ok(inner) => inner,
+        Err(err) => Err(format!("Firewall task failed: {}", err)),
+    };
+    match outcome {
+        Ok(_) => json_res(StatusCode::OK, json!({ "ok": true })),
+        Err(message) => json_res(
+            StatusCode::BAD_GATEWAY,
+            json!({ "error": "firewall_error", "message": message }),
+        ),
+    }
+}
+
+async fn firewall_add(State(state): State<Shared>) -> Response {
+    firewall_change(state, "add").await
+}
+
+async fn firewall_remove(State(state): State<Shared>) -> Response {
+    firewall_change(state, "remove").await
+}
+
 async fn network_check(State(state): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Response {
     let force = matches!(
         query.get("force").map(|s| s.as_str()),
@@ -695,6 +740,9 @@ pub fn build_router(state: Shared, secure: bool) -> Router {
         .route("/api/info", get(info))
         .route("/api/update/check", get(update_check))
         .route("/api/network/check", get(network_check))
+        .route("/api/firewall/status", get(firewall_status))
+        .route("/api/firewall/add", post(firewall_add))
+        .route("/api/firewall/remove", post(firewall_remove))
         .route("/api/obs/status", get(obs_status))
         .route("/api/obs/virtual-camera/start", post(obs_vcam_start))
         .route("/api/obs/virtual-camera/stop", post(obs_vcam_stop))

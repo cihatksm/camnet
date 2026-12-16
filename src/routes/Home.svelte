@@ -19,6 +19,7 @@
     RefreshCw,
     Server,
     Share2,
+    Shield,
     ShieldAlert,
     ShieldCheck,
     Square,
@@ -81,6 +82,35 @@
   let certError = $state(false);
   let networkInfo = $state(null);
   let networkChecking = $state(false);
+  let firewallStatus = $state(null);
+  let firewallBusy = $state(false);
+  let firewallMessage = $state('');
+  let firewallError = $state(false);
+
+  async function refreshFirewall() {
+    try {
+      firewallStatus = await api('/api/firewall/status');
+    } catch {
+      firewallStatus = null;
+    }
+  }
+
+  async function changeFirewall(action) {
+    if (firewallBusy) return;
+    firewallBusy = true;
+    firewallMessage = '';
+    firewallError = false;
+    try {
+      await api(`/api/firewall/${action}`, { method: 'POST', body: '{}' });
+      firewallMessage = action === 'add' ? 'Firewall rule is active for CamNet.' : 'Firewall rule removed.';
+      await refreshFirewall();
+    } catch (err) {
+      firewallMessage = err.message || 'Could not change the firewall rule.';
+      firewallError = true;
+    } finally {
+      firewallBusy = false;
+    }
+  }
 
   async function checkNetwork(force = false) {
     if (networkChecking) return;
@@ -131,7 +161,7 @@
   }
 
   const updateAsset = $derived(
-    (updateInfo?.assets ?? []).find((asset) => /\.exe$/i.test(asset.name || '')) ?? null
+    (updateInfo?.assets ?? []).find((asset) => /\.(exe|zip)$/i.test(asset.name || '')) ?? null
   );
 
   const httpsHome = $derived(
@@ -312,6 +342,18 @@
   }
 
   onMount(() => {
+    // Phones go straight to the mobile sharing screen (the orchestrator can still
+    // be forced with /?desktop=1).
+    const params = new URLSearchParams(location.search);
+    const isPhone =
+      !params.has('desktop') &&
+      (window.matchMedia('(max-width: 820px)').matches &&
+        (window.matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)));
+    if (isPhone) {
+      navigate('/mobile', { replace: true });
+      return;
+    }
+
     (async () => {
       try {
         info = await api('/api/info');
@@ -324,6 +366,7 @@
       loading = false;
       checkUpdates();
       checkNetwork();
+      refreshFirewall();
     })();
 
     const timer = setInterval(() => {
@@ -1013,6 +1056,60 @@
             </p>
           {/if}
         </div>
+        {#if firewallStatus?.supported !== false}
+          <Separator />
+          <div class="space-y-2">
+            <Label class="text-xs text-muted-foreground">Windows Firewall</Label>
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2">
+              <div class="flex items-center gap-2 text-xs">
+                <span
+                  class="size-2 rounded-full {firewallStatus?.exists && firewallStatus?.enabled
+                    ? 'bg-emerald-500'
+                    : 'bg-amber-500'}"
+                ></span>
+                <span>
+                  {#if firewallStatus?.exists && firewallStatus?.enabled}
+                    CamNet rule is active on all profiles
+                  {:else if firewallStatus?.exists}
+                    CamNet rule exists but is disabled
+                  {:else}
+                    CamNet rule is missing — phones may not connect
+                  {/if}
+                </span>
+              </div>
+              <div class="flex gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  class="gap-1.5"
+                  onclick={() => changeFirewall('add')}
+                  disabled={firewallBusy}
+                >
+                  {#if firewallBusy}
+                    <LoaderCircle class="size-3.5 animate-spin" />
+                  {:else}
+                    <Shield class="size-3.5" />
+                  {/if}
+                  Allow / repair
+                </Button>
+                {#if firewallStatus?.exists}
+                  <Button variant="ghost" size="sm" onclick={() => changeFirewall('remove')} disabled={firewallBusy}>
+                    Remove
+                  </Button>
+                {/if}
+              </div>
+            </div>
+            <p class="text-xs text-muted-foreground">
+              Allows TCP {info?.httpPort ?? 3000}{info?.httpsPort && info.httpsPort !== info.httpPort ? ` and ${info.httpsPort}` : ''} on
+              all network profiles. Windows asks for administrator permission only for this change.
+            </p>
+            {#if firewallMessage}
+              <p class="text-xs {firewallError ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400'}">
+                {firewallMessage}
+              </p>
+            {/if}
+          </div>
+        {/if}
       </CardContent>
     </Card>
 

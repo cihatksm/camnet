@@ -3,6 +3,7 @@
   import { initTheme } from './lib/theme.svelte.js';
   import Home from './routes/Home.svelte';
   import Share from './routes/Share.svelte';
+  import Mobile from './routes/Mobile.svelte';
   import Watch from './routes/Watch.svelte';
   import { Button } from '$lib/components/ui/button/index.js';
   import { Card, CardContent } from '$lib/components/ui/card/index.js';
@@ -22,6 +23,8 @@
   {#key parsed.id}
     <Share id={parsed.id} />
   {/key}
+{:else if parsed.name === 'mobile'}
+  <Mobile />
 {:else if parsed.name === 'home'}
   <Home />
 {:else}

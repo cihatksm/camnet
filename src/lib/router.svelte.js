@@ -19,6 +19,7 @@ export function navigate(to, { replace = false } = {}) {
 
 export function parseRoute(path) {
   if (path === '/' || path === '') return { name: 'home' };
+  if (/^\/mobile\/?$/i.test(path)) return { name: 'mobile' };
   let match = /^\/share\/([a-z0-9][a-z0-9-]{0,40})\/?$/i.exec(path);
   if (match) return { name: 'share', id: match[1] };
   if (/^\/share\/?$/i.test(path)) return { name: 'home' };

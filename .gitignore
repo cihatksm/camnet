@@ -34,11 +34,6 @@ Desktop.ini
 .vscode/*
 !.vscode/extensions.json
 
-# Electron / packaging
-*.asar
-*.nsis
-builder-debug.yml
-
 # Cache
 .vite/
 .cache/

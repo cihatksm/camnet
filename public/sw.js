@@ -1,5 +1,5 @@
-const CACHE = 'camnet-v1';
-const PRECACHE = ['/', '/manifest.webmanifest', '/favicon.svg'];
+const CACHE = 'camnet-v2';
+const PRECACHE = ['/', '/mobile', '/manifest.webmanifest', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

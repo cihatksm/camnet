@@ -1,6 +1,6 @@
 [package]
 name = "camnet-server"
-version = "1.7.1"
+version = "1.8.0"
 edition = "2021"
 description = "CamNet local network camera sharing and OBS streaming server"
 license = "MIT"

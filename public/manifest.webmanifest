@@ -1,14 +1,30 @@
 {
   "name": "CamNet — Local Camera Network",
   "short_name": "CamNet",
-  "description": "Turn every device on your LAN into a live camera for OBS.",
+  "description": "Turn phones, tablets and computers on your local network into live cameras for OBS and Windows.",
   "id": "/",
-  "start_url": "/",
+  "start_url": "/mobile",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "theme_color": "#1d4ed8",
+  "shortcuts": [
+    {
+      "name": "Share camera",
+      "short_name": "Share",
+      "description": "Open the mobile camera sharing screen",
+      "url": "/mobile",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Dashboard",
+      "short_name": "Dashboard",
+      "description": "Open the CamNet dashboard",
+      "url": "/?desktop=1",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
