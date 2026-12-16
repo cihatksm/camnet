@@ -28,6 +28,8 @@ CamNet runs a small local server. Any device on the same network opens the web a
 - **No database** — camera data lives in `~/.camnet/cameras.json` (or `data/` in a development checkout).
 - **Nothing is recorded**; the image is only transmitted live.
 - Automatic reconnect when the connection drops.
+- **One-click Windows installer** — `CamNet-Setup-x.y.z.exe` installs per-user (no admin), creates Start Menu/Desktop shortcuts and an uninstaller; a portable zip remains available.
+- **In-app updates** — the dashboard detects new GitHub releases, downloads the setup executable with SHA-256 verification, runs the silent installer and restarts automatically.
 - **Update check** against GitHub Releases at startup and from the dashboard footer, with a direct link to the release and installer.
 - **Internet connectivity check** at startup (and on retry): a warning banner in the app explains when the network is unreachable, while local streaming keeps working.
 
@@ -81,34 +83,40 @@ Camera sharing     : https://192.168.x.x:3443
 
 ---
 
-## Desktop / portable Windows package
+## Windows installation / updates
 
-Build a portable Windows folder and zip:
+Build the release files:
 
 ```bash
 npm run dist:win
 ```
 
-This produces **`release/CamNet-win64.zip`** (no Node.js or Rust required on the target machine; Rust server runs and opens the dashboard in your default browser — no Electron).
+This produces:
 
-What it does:
+- **`release/CamNet-Setup-<version>.exe`** — recommended installer (NSIS, ~11 MB). Installs per-user to `%LOCALAPPDATA%\Programs\CamNet` with no UAC prompt, creates Desktop and Start Menu shortcuts and registers an uninstaller in Windows Settings → Apps. After installation, **Launch CamNet** starts the Rust server and opens the dashboard in your browser.
+- **`release/CamNet-win64.zip`** — portable folder (`CamNet.exe`, `dist/`, `native/`) for users who prefer not to install.
+- `.sha256` files for both assets.
 
-- **Starts as a normal user — no UAC prompt on launch.** `CamNet.exe` starts the Rust server and opens `http://localhost:3000` in your default browser. Use `--no-open` to skip opening the browser.
+What the app does:
+
+- **Starts as a normal user — no UAC prompt on launch.** `CamNet.exe` starts the Rust server and opens `http://localhost:3000` in your default browser. Use `--no-open` to skip opening the browser. Release builds use the Windows GUI subsystem, so no console window appears on double-click.
+- **Single instance:** launching again while already running shows a native warning dialog and leaves the first instance untouched.
+- **In-app update:** when a newer GitHub release is available, the dashboard shows **Install update**. CamNet downloads `CamNet-Setup-*.exe` to a temp folder, verifies its SHA-256 digest, runs it silently (`/S`), shuts the old server down and the new version starts automatically.
 - **Firewall on demand:** the dashboard's **Network access → Windows Firewall** card shows the current rule and can add/repair or remove TCP 3000/3443 on all network profiles; Windows asks for administrator permission only for that change. The standalone `allow-firewall.bat` is still available as a one-time fix.
 - Starts the HTTP + HTTPS server automatically.
 - Dashboard features: addresses, copy buttons, **QR code** for phones, camera management, stream settings, OBS/Windows virtual camera controls, certificate trust, update check and internet status.
 - **Windows Virtual Camera — no OBS**: registers and starts a system-wide camera. It appears in Windows Camera, Teams, Zoom, Discord, browsers and **Settings → Bluetooth &amp; devices → Cameras**; Device Manager lists virtual cameras under **Software devices**.
-- **Stream settings** card: pick a camera and edit resolution, frame rate, quality, rotation, camera side, mirror, microphone and preview. Settings are saved on the server and **applied live** to a phone that is already streaming.
 - Custom app-style top bar with **Window Controls Overlay** support: when installed as a desktop PWA (Chrome/Edge), the header becomes the draggable window titlebar and native window buttons sit in the top-right corner.
-- **Single instance:** launching `CamNet.exe` again while it is already running shows a native warning dialog and keeps the existing instance untouched.
-- Data (cameras, settings, certificates) is stored in **`~/.camnet`**.
+- Data (cameras, settings, certificates) is stored in **`~/.camnet`** and is kept across updates/uninstall.
 - Copies the virtual camera media source to `C:\ProgramData\CamNet\vcam` on registration.
 
 **First launch notes:**
 
-- Windows SmartScreen may warn because the executable is unsigned: choose **More info → Run anyway**.
-- Make sure ports 3000/3443 are free (stop `npm run dev` / `npm start` before launching the packaged server).
+- Windows SmartScreen may warn because the installer/executable is unsigned: choose **More info → Run anyway**.
+- Make sure ports 3000/3443 are free (stop `npm run dev` / `npm start` before launching the installed app).
 - If you prefer not to use the package, `allow-firewall.bat` is still available as a standalone firewall fix.
+
+**Building the installer requires NSIS** (`makensis.exe`). The build script looks for `MAKENSIS` env variable, `C:\Program Files (x86)\NSIS\makensis.exe`, or an existing NSIS cache (for example from electron-builder).
 
 ---
 
@@ -326,7 +334,7 @@ npm run build          # build the UI
 npm run build:server   # build the release Rust server binary
 npm run icons          # regenerate PWA icons
 npm run smoke          # end-to-end protocol test against a running server
-npm run dist:win       # build the portable Windows package (release/CamNet-win64.zip)
+npm run dist:win       # build installer + portable zip in release/
 ```
 
 `npm run dev` starts both the Rust API/WebSocket server (ports 3000/3443) and Vite. Use either `npm run dev` or `npm start`, not both at the same time.

@@ -16,6 +16,7 @@ use std::convert::Infallible;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 
@@ -134,6 +135,65 @@ async fn firewall_add(State(state): State<Shared>) -> Response {
 
 async fn firewall_remove(State(state): State<Shared>) -> Response {
     firewall_change(state, "remove").await
+}
+
+async fn update_install(State(state): State<Shared>) -> Response {
+    let info = state.update.check(false).await;
+    if let Some(err) = info.get("error").and_then(|v| v.as_str()) {
+        return json_res(
+            StatusCode::BAD_GATEWAY,
+            json!({ "error": "update_check_failed", "message": err }),
+        );
+    }
+    if !info
+        .get("updateAvailable")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        return json_res(
+            StatusCode::BAD_REQUEST,
+            json!({ "error": "no_update", "message": "CamNet is already using the latest version." }),
+        );
+    }
+
+    match crate::update::UpdateState::prepare_installer(&info).await {
+        Ok((installer_path, version, filename)) => {
+            let shutdown = state.shutdown.clone();
+            tokio::spawn(async move {
+                // Give the HTTP response time to reach the browser first.
+                tokio::time::sleep(Duration::from_millis(700)).await;
+                #[cfg(windows)]
+                {
+                    use std::os::windows::process::CommandExt;
+                    let mut cmd = std::process::Command::new(&installer_path);
+                    cmd.arg("/S");
+                    cmd.creation_flags(0x0800_0000);
+                    if let Err(err) = cmd.spawn() {
+                        eprintln!("[update] Could not start installer: {}", err);
+                    }
+                }
+                #[cfg(not(windows))]
+                {
+                    let _ = &installer_path;
+                }
+                tokio::time::sleep(Duration::from_millis(900)).await;
+                shutdown.notify_one();
+            });
+            json_res(
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "version": version,
+                    "installer": filename,
+                    "message": "Update downloaded. CamNet is installing it and will restart automatically.",
+                }),
+            )
+        }
+        Err(message) => json_res(
+            StatusCode::BAD_GATEWAY,
+            json!({ "error": "update_install_failed", "message": message }),
+        ),
+    }
 }
 
 async fn network_check(State(state): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Response {
@@ -739,6 +799,7 @@ pub fn build_router(state: Shared, secure: bool) -> Router {
         .route("/api/health", get(health))
         .route("/api/info", get(info))
         .route("/api/update/check", get(update_check))
+        .route("/api/update/install", post(update_install))
         .route("/api/network/check", get(network_check))
         .route("/api/firewall/status", get(firewall_status))
         .route("/api/firewall/add", post(firewall_add))

@@ -144,3 +144,23 @@ for (const [name, size, maskable] of targets) {
   fs.writeFileSync(file, draw(size, maskable));
   console.log(`wrote ${file}`);
 }
+
+// Windows .ico (256x256 PNG-compressed entry) for the installer and shortcuts.
+{
+  const png = draw(256, false);
+  const header = Buffer.alloc(6 + 16);
+  header.writeUInt16LE(0, 0); // reserved
+  header.writeUInt16LE(1, 2); // type: icon
+  header.writeUInt16LE(1, 4); // one image
+  header.writeUInt8(0, 6); // width 0 = 256
+  header.writeUInt8(0, 7); // height 0 = 256
+  header.writeUInt8(0, 8); // palette colors
+  header.writeUInt8(0, 9); // reserved
+  header.writeUInt16LE(1, 10); // color planes
+  header.writeUInt16LE(32, 12); // bits per pixel
+  header.writeUInt32LE(png.length, 14);
+  header.writeUInt32LE(header.length, 18);
+  const icoFile = path.join(OUT_DIR, 'icon.ico');
+  fs.writeFileSync(icoFile, Buffer.concat([header, png]));
+  console.log(`wrote ${icoFile}`);
+}

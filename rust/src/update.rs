@@ -1,5 +1,8 @@
 use crate::util::now_ms;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -124,6 +127,7 @@ impl UpdateState {
                             "name": asset.get("name").and_then(|v| v.as_str()).unwrap_or(""),
                             "url": asset.get("browser_download_url").and_then(|v| v.as_str()).unwrap_or(""),
                             "size": asset.get("size").and_then(|v| v.as_u64()).unwrap_or(0),
+                            "digest": asset.get("digest").and_then(|v| v.as_str()).unwrap_or(""),
                         })
                     })
                     .collect()
@@ -195,5 +199,100 @@ impl UpdateState {
             *guard = Some((Instant::now(), result.clone()));
         }
         result
+    }
+
+    /// Downloads the Windows setup executable from the latest release and
+    /// verifies its SHA-256 digest when GitHub provides one.
+    pub async fn prepare_installer(info: &Value) -> Result<(PathBuf, String, String), String> {
+        let version = info
+            .get("latestVersion")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let assets = info
+            .get("assets")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let is_setup = |asset: &Value| {
+            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+            name.ends_with(".exe") && (name.contains("setup") || name.contains("install"))
+        };
+        let asset = assets
+            .iter()
+            .find(|asset| is_setup(asset))
+            .or_else(|| {
+                assets.iter().find(|asset| {
+                    asset
+                        .get("name")
+                        .and_then(|v| v.as_str())
+                        .map(|name| name.to_lowercase().ends_with(".exe"))
+                        .unwrap_or(false)
+                })
+            })
+            .ok_or_else(|| "The latest release does not include a Windows installer.".to_string())?;
+
+        let raw_name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("CamNet-Setup.exe");
+        let filename: String = raw_name
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+            .collect();
+        let filename = if filename.to_lowercase().ends_with(".exe") {
+            filename
+        } else {
+            format!("CamNet-Setup-{}.exe", if version.is_empty() { "update" } else { &version })
+        };
+        let url = asset
+            .get("url")
+            .and_then(|v| v.as_str())
+            .filter(|u| !u.is_empty())
+            .ok_or_else(|| "Installer download URL is missing.".to_string())?;
+        let digest = asset
+            .get("digest")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+
+        let client = reqwest::Client::builder()
+            .user_agent(format!("CamNet/{}", Self::current_version()))
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(240))
+            .build()
+            .map_err(|e| format!("HTTP client error: {}", e))?;
+        let response = client
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| format!("Could not download the update: {}", e.without_url()))?;
+        if !response.status().is_success() {
+            return Err(format!(
+                "Installer download failed (HTTP {}).",
+                response.status().as_u16()
+            ));
+        }
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| format!("Could not read the downloaded update: {}", e))?;
+
+        if let Some(expected) = digest.strip_prefix("sha256:") {
+            let mut hasher = Sha256::new();
+            hasher.update(&bytes);
+            let digest = hasher.finalize();
+            let mut actual = String::with_capacity(64);
+            for b in digest {
+                use std::fmt::Write;
+                let _ = write!(actual, "{:02x}", b);
+            }
+            if !actual.eq_ignore_ascii_case(expected.trim()) {
+                return Err("Downloaded installer checksum did not match.".into());
+            }
+        }
+
+        let dir = std::env::temp_dir().join("CamNetUpdate");
+        fs::create_dir_all(&dir).map_err(|e| format!("Could not create update folder: {}", e))?;
+        let path = dir.join(&filename);
+        fs::write(&path, &bytes).map_err(|e| format!("Could not save installer: {}", e))?;
+        Ok((path, version, filename))
     }
 }

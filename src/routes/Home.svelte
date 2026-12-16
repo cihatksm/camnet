@@ -161,8 +161,54 @@
   }
 
   const updateAsset = $derived(
-    (updateInfo?.assets ?? []).find((asset) => /\.(exe|zip)$/i.test(asset.name || '')) ?? null
+    (updateInfo?.assets ?? []).find((asset) => /CamNet-Setup.*\.exe$/i.test(asset.name || '')) ??
+      (updateInfo?.assets ?? []).find((asset) => /\.exe$/i.test(asset.name || '')) ??
+      (updateInfo?.assets ?? []).find((asset) => /\.zip$/i.test(asset.name || '')) ??
+      null
   );
+  const updateInstaller = $derived(
+    (updateInfo?.assets ?? []).find((asset) => /CamNet-Setup.*\.exe$/i.test(asset.name || '')) ?? null
+  );
+  let updating = $state(false);
+  let updateMessage = $state('');
+  let updateActionError = $state(false);
+
+  async function installUpdate() {
+    if (updating) return;
+    updating = true;
+    updateMessage = 'Downloading update…';
+    updateActionError = false;
+    try {
+      const data = await api('/api/update/install', { method: 'POST', body: '{}' });
+      updateMessage = data.message || 'Installing update and restarting…';
+      const previous = info?.version;
+      const started = Date.now();
+      const poll = async () => {
+        if (Date.now() - started > 90000) {
+          updating = false;
+          updateActionError = true;
+          updateMessage = 'Update is taking longer than expected. Check the installer window.';
+          return;
+        }
+        try {
+          const latest = await api('/api/info');
+          if (latest.version && latest.version !== previous) {
+            updateMessage = `Updated to v${latest.version}. Reloading…`;
+            setTimeout(() => location.reload(), 900);
+            return;
+          }
+        } catch {
+          /* server restarting */
+        }
+        setTimeout(poll, 1500);
+      };
+      setTimeout(poll, 2500);
+    } catch (err) {
+      updating = false;
+      updateActionError = true;
+      updateMessage = err.message || 'Could not install the update.';
+    }
+  }
 
   const httpsHome = $derived(
     info?.httpsPort ? `https://${info.primaryIp}:${info.httpsPort}/` : ''
@@ -579,17 +625,32 @@
     <Alert class="border-primary/30 bg-primary/5">
       <ArrowUpCircle class="size-4 text-primary" />
       <AlertTitle>Update v{updateInfo.latestVersion} is available</AlertTitle>
-      <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span>You are using v{updateInfo.currentVersion}.</span>
-        {#if updateInfo.releaseUrl}
-          <a class="font-medium text-primary underline-offset-4 hover:underline" href={updateInfo.releaseUrl} target="_blank" rel="noreferrer">
-            View release
-          </a>
-        {/if}
-        {#if updateAsset?.url}
-          <a class="font-medium text-primary underline-offset-4 hover:underline" href={updateAsset.url} target="_blank" rel="noreferrer">
-            Download installer
-          </a>
+      <AlertDescription class="space-y-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span>You are using v{updateInfo.currentVersion}.</span>
+          {#if updateInstaller}
+            <Button size="sm" class="h-8 gap-1.5" onclick={installUpdate} disabled={updating}>
+              {#if updating}
+                <LoaderCircle class="size-3.5 animate-spin" />
+              {:else}
+                <Download class="size-3.5" />
+              {/if}
+              {updating ? 'Installing…' : 'Install update'}
+            </Button>
+          {/if}
+          {#if updateInfo.releaseUrl}
+            <a class="text-xs font-medium text-primary underline-offset-4 hover:underline" href={updateInfo.releaseUrl} target="_blank" rel="noreferrer">
+              View release
+            </a>
+          {/if}
+          {#if updateAsset?.url}
+            <a class="text-xs font-medium text-primary underline-offset-4 hover:underline" href={updateAsset.url} target="_blank" rel="noreferrer">
+              Direct download
+            </a>
+          {/if}
+        </div>
+        {#if updateMessage}
+          <p class="text-xs {updateActionError ? 'text-destructive' : 'text-muted-foreground'}">{updateMessage}</p>
         {/if}
       </AlertDescription>
     </Alert>

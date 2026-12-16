@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod certs;
 mod firewall;
 mod http;
@@ -71,6 +73,15 @@ async fn shutdown_signal() {
 
 #[tokio::main]
 async fn main() {
+    // Release builds use the Windows GUI subsystem so double-clicking CamNet.exe
+    // does not open a console window. Attach back to a parent terminal when the
+    // binary is started from a console (npm start / cargo run / cmd).
+    #[cfg(all(windows, not(debug_assertions)))]
+    unsafe {
+        use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+        let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+
     let args: Vec<String> = std::env::args().collect();
     if let Some(pos) = args.iter().position(|arg| arg == "--firewall") {
         let action = args.get(pos + 1).map(|s| s.as_str()).unwrap_or("");
@@ -328,8 +339,14 @@ async fn main() {
         open_browser(&format!("http://localhost:{}", state.config.http_port));
     }
 
-    shutdown_signal().await;
-    println!("\nShutting down...");
+    tokio::select! {
+        _ = shutdown_signal() => {
+            println!("\nShutting down...");
+        }
+        _ = state.shutdown.notified() => {
+            println!("\nInstalling update and restarting...");
+        }
+    }
     http_handle.graceful_shutdown(Some(Duration::from_millis(1500)));
     if let Some(handle) = https_handle {
         handle.graceful_shutdown(Some(Duration::from_millis(1500)));

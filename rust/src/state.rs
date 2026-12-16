@@ -165,6 +165,7 @@ pub struct AppState {
     pub obs: tokio::sync::Mutex<ObsState>,
     pub update: Arc<UpdateState>,
     pub network: Arc<NetworkState>,
+    pub shutdown: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
@@ -190,6 +191,7 @@ impl AppState {
             obs: tokio::sync::Mutex::new(ObsState::new()),
             update: Arc::new(UpdateState::new()),
             network: Arc::new(NetworkState::new()),
+            shutdown: Arc::new(tokio::sync::Notify::new()),
         })
     }
 
