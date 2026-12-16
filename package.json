@@ -1,6 +1,6 @@
 {
   "name": "camnet",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "private": true,
   "description": "Local network camera sharing and OBS streaming server",
   "author": "cihatksm",
@@ -36,7 +36,9 @@
     "server:watch": "cargo run --manifest-path rust/Cargo.toml",
     "build:server": "cargo build --release --manifest-path rust/Cargo.toml",
     "icons": "node scripts/gen-icons.mjs",
-    "dist:win": "node scripts/gen-icons.mjs && npm run build && npm run build:server && node scripts/package-win.mjs"
+    "dist:win": "node scripts/gen-icons.mjs && npm run build && npm run build:server && node scripts/package-win.mjs",
+    "dist:android": "node scripts/gen-icons.mjs && node scripts/package-android.mjs",
+    "dist:linux": "node scripts/package-linux.mjs"
   },
   "devDependencies": {
     "@lucide/svelte": "^1.93.0",

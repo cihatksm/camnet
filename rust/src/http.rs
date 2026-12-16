@@ -138,6 +138,15 @@ async fn firewall_remove(State(state): State<Shared>) -> Response {
 }
 
 async fn update_install(State(state): State<Shared>) -> Response {
+    if !cfg!(windows) {
+        return json_res(
+            StatusCode::BAD_REQUEST,
+            json!({
+                "error": "unsupported_platform",
+                "message": "Automatic update installation is only available on Windows. Download the new package from the release page."
+            }),
+        );
+    }
     let info = state.update.check(false).await;
     if let Some(err) = info.get("error").and_then(|v| v.as_str()) {
         return json_res(
@@ -227,6 +236,7 @@ async fn info(State(state): State<Shared>, Extension(secure): Extension<bool>) -
             "ips": ips,
             "primaryIp": primary,
             "secure": secure,
+            "platform": std::env::consts::OS,
             "iceServers": state.config.ice_servers,
             "maxViewersPerCamera": state.config.max_viewers_per_camera,
         }),

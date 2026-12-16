@@ -17,6 +17,8 @@ CamNet runs a small local server. Any device on the same network opens the web a
 - **Preview off by default** on phones to save battery.
 - **Battery saver mode** and automatic low-battery suggestion to reduce phone drain.
 - **Mobile app experience (PWA)** — phones and tablets open straight into the dedicated `/mobile` screen and can share their camera with one tap; installable to the home screen.
+- **Native Android APK** — `CamNet-Android-x.y.z.apk` wraps the mobile screen in a WebView app with one-time server address setup, camera/microphone permissions, local HTTPS handling and back-button navigation.
+- **Linux output** — portable `CamNet-Linux-x64.tar.gz` with the Rust server and web UI for x86_64 Linux.
 - **Portable Windows package** — `CamNet.exe` (Rust server + web UI, no Electron): starts without administrator rights and opens the dashboard in your default browser. QR pairing, firewall rule management and camera controls live in the dashboard.
 - **Windows camera without OBS** — a system-wide Media Foundation virtual camera that appears in Windows Camera, Teams, Zoom, Discord and browsers.
 - **Stream settings** — change resolution, frame rate, quality, rotation, camera side, mirror, microphone and preview from the dashboard; changes are pushed live to the phone while it is streaming.
@@ -101,7 +103,7 @@ What the app does:
 
 - **Starts as a normal user — no UAC prompt on launch.** `CamNet.exe` starts the Rust server and opens `http://localhost:3000` in your default browser. Use `--no-open` to skip opening the browser. Release builds use the Windows GUI subsystem, so no console window appears on double-click.
 - **Single instance:** launching again while already running shows a native warning dialog and leaves the first instance untouched.
-- **In-app update:** when a newer GitHub release is available, the dashboard shows **Install update**. CamNet downloads `CamNet-Setup-*.exe` to a temp folder, verifies its SHA-256 digest, runs it silently (`/S`), shuts the old server down and the new version starts automatically.
+- **In-app update (Windows):** when a newer GitHub release is available, the dashboard shows **Install update**. CamNet downloads `CamNet-Setup-*.exe` to a temp folder, verifies its SHA-256 digest, runs it silently (`/S`), shuts the old server down and the new version starts automatically. On Linux/Android, download the matching release asset from the release page.
 - **Firewall on demand:** the dashboard's **Network access → Windows Firewall** card shows the current rule and can add/repair or remove TCP 3000/3443 on all network profiles; Windows asks for administrator permission only for that change. The standalone `allow-firewall.bat` is still available as a one-time fix.
 - Starts the HTTP + HTTPS server automatically.
 - Dashboard features: addresses, copy buttons, **QR code** for phones, camera management, stream settings, OBS/Windows virtual camera controls, certificate trust, update check and internet status.
@@ -120,7 +122,7 @@ What the app does:
 
 ---
 
-## Mobile app (PWA)
+## Mobile app (PWA + Android APK)
 
 Phones and tablets get a dedicated mobile screen at **`/mobile`** (QR codes on the dashboard point there automatically, and installed PWAs start on it):
 
@@ -129,12 +131,38 @@ Phones and tablets get a dedicated mobile screen at **`/mobile`** (QR codes on t
 - Same shadcn-svelte design, light/dark theme and offline/internet warnings as the dashboard.
 - When you open the main address on a phone, CamNet redirects automatically to `/mobile` (use `/?desktop=1` to force the desktop dashboard).
 
-Install it like a native app:
+### Android APK
+
+Download `CamNet-Android-<version>.apk` from the GitHub release and install it (allow “Install unknown apps” for your browser/file manager). On first launch:
+
+1. Enter the HTTPS address shown in the CamNet dashboard, for example `192.168.1.235:3443` (just the IP works — port 3443 is assumed).
+2. Allow camera and microphone permissions when Android asks.
+3. Tap **Share my camera** — the rest is the same mobile PWA screen, including camera switching, settings, OBS links and live preview.
+
+The APK accepts the local CamNet CA for the configured LAN server, so the browser certificate warning does not appear inside the app. Change the server address later from **Back → Change server address**.
+
+### PWA install
+
+Install the web app like a native app:
 
 - **Android / Chrome:** menu → **Install app** / **Add to Home screen**
 - **iPhone / Safari:** Share → **Add to Home Screen**
 
 It opens full-screen without the browser address bar and loads faster thanks to the service worker. Install the CamNet CA certificate once (see the next section) if you want to avoid the certificate warning permanently.
+
+---
+
+## Linux (x86_64)
+
+Download **`CamNet-Linux-x64.tar.gz`** from the release, then:
+
+```bash
+tar -xzf CamNet-Linux-x64.tar.gz
+cd CamNet-Linux-x64
+./CamNet            # or: sh CamNet.sh
+```
+
+The Rust server starts on HTTP 3000 / HTTPS 3443 and opens the dashboard in your default browser (`--no-open` or `CAMNET_OPEN_BROWSER=0` disables this). Data lives in `~/.camnet`. Linux does not include the Windows virtual-camera/firewall helpers; OBS Browser Source / MJPEG streaming, mobile sharing, updates and the dashboard work normally. To silence HTTPS warnings on Linux, download the CA from the dashboard and add it to your browser/system trust store.
 
 ---
 
@@ -267,6 +295,8 @@ The watch page reconnects automatically. If WebRTC produces no frames within 8 s
 rust/              Rust server (API, WebSocket signaling, MJPEG)
 src/               Svelte UI (Tailwind CSS v4 + shadcn-svelte components)
   routes/Mobile.svelte  Mobile PWA sharing screen (/mobile)
+android/           Native Android WebView wrapper source (APK build)
+installer/         NSIS installer script (CamNet.nsi)
 native/            Windows Media Foundation virtual camera binaries
 public/            PWA manifest (Window Controls Overlay), service worker, icons
 ~/.camnet/         Data folder for packaged builds (data/ in a checkout)
@@ -335,9 +365,17 @@ npm run build:server   # build the release Rust server binary
 npm run icons          # regenerate PWA icons
 npm run smoke          # end-to-end protocol test against a running server
 npm run dist:win       # build installer + portable zip in release/
+npm run dist:android   # build signed Android APK in release/
+npm run dist:linux     # build Linux tar.gz in release/
 ```
 
 `npm run dev` starts both the Rust API/WebSocket server (ports 3000/3443) and Vite. Use either `npm run dev` or `npm start`, not both at the same time.
+
+Build prerequisites:
+
+- **Windows installer:** NSIS (`makensis.exe`)
+- **Android APK:** Android SDK build-tools/platform + JDK 17+ (`ANDROID_HOME` or `C:\Android\Sdk`); no Gradle required
+- **Linux:** `rustup target add x86_64-unknown-linux-musl`, Zig 0.15 and `cargo-zigbuild`; then `cargo zigbuild --release --target x86_64-unknown-linux-musl --manifest-path rust/Cargo.toml` before `npm run dist:linux`
 
 ---
 

@@ -160,12 +160,25 @@
     }
   }
 
-  const updateAsset = $derived(
-    (updateInfo?.assets ?? []).find((asset) => /CamNet-Setup.*\.exe$/i.test(asset.name || '')) ??
-      (updateInfo?.assets ?? []).find((asset) => /\.exe$/i.test(asset.name || '')) ??
-      (updateInfo?.assets ?? []).find((asset) => /\.zip$/i.test(asset.name || '')) ??
-      null
-  );
+  const updateAsset = $derived.by(() => {
+    const assets = updateInfo?.assets ?? [];
+    if (info?.platform === 'linux') {
+      return (
+        assets.find((asset) => /\.tar\.gz$/i.test(asset.name || '')) ??
+        assets.find((asset) => !/\.exe$/i.test(asset.name || '')) ??
+        null
+      );
+    }
+    if (info?.platform === 'windows') {
+      return (
+        assets.find((asset) => /CamNet-Setup.*\.exe$/i.test(asset.name || '')) ??
+        assets.find((asset) => /\.exe$/i.test(asset.name || '')) ??
+        assets.find((asset) => /\.zip$/i.test(asset.name || '')) ??
+        null
+      );
+    }
+    return assets.find((asset) => /\.zip$/i.test(asset.name || '')) ?? null;
+  });
   const updateInstaller = $derived(
     (updateInfo?.assets ?? []).find((asset) => /CamNet-Setup.*\.exe$/i.test(asset.name || '')) ?? null
   );
@@ -628,7 +641,7 @@
       <AlertDescription class="space-y-2">
         <div class="flex flex-wrap items-center gap-2">
           <span>You are using v{updateInfo.currentVersion}.</span>
-          {#if updateInstaller}
+          {#if updateInstaller && info?.platform === 'windows'}
             <Button size="sm" class="h-8 gap-1.5" onclick={installUpdate} disabled={updating}>
               {#if updating}
                 <LoaderCircle class="size-3.5 animate-spin" />
@@ -797,6 +810,7 @@
         </CardFooter>
       </Card>
 
+      {#if info?.platform === 'windows' || !info}
       <Card>
         <CardHeader class="flex flex-row items-start justify-between gap-3 space-y-0">
           <div class="flex items-start gap-3">
@@ -880,6 +894,7 @@
           {/if}
         </CardFooter>
       </Card>
+      {/if}
     </div>
   </section>
 
@@ -1127,7 +1142,7 @@
             </p>
           {/if}
         </div>
-        {#if firewallStatus?.supported !== false}
+        {#if firewallStatus?.supported !== false && info?.platform === 'windows'}
           <Separator />
           <div class="space-y-2">
             <Label class="text-xs text-muted-foreground">Windows Firewall</Label>
